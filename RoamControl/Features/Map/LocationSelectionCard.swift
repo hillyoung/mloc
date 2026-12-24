@@ -223,7 +223,7 @@ struct LocationSelectionCard: View {
                 VStack(alignment: .leading, spacing: 2) {
                     Text("正在刷新定位")
                         .font(.subheadline.weight(.semibold))
-                    Text("后台自动处理，稍候即可生效。")
+                    Text("后台自动处理，稍候即可生效。远距离未生效时，可开飞行模式后单独打开 Wi-Fi，再刷新。")
                         .font(.caption)
                         .foregroundStyle(.secondary)
                         .fixedSize(horizontal: false, vertical: true)

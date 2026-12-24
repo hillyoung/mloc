@@ -26,11 +26,8 @@ import (
 )
 
 var wlocHosts = map[string]bool{
-	"gs-loc.apple.com":                           true,
-	"gs-loc-cn.apple.com":                        true,
-	"gsp-ssl.ls.apple.com":                       true,
-	"bluedot.is.autonavi.com":                    true,
-	"bluedot.is.autonavi.com.gds.alibabadns.com": true,
+	"gs-loc.apple.com":    true,
+	"gs-loc-cn.apple.com": true,
 }
 
 func normalizeHost(h string) string {
@@ -439,7 +436,6 @@ func (p *proxy) handleClient(conn net.Conn) {
 		return
 	}
 	host = normalizeHost(host)
-	infof("[proxy] CONNECT %s:%s", host, port)
 	if isWlocHost(host) && port == "443" {
 		if _, err := p.chains.get(host); err != nil {
 			errorf("[mitm] CONNECT %s: fetch origin chain failed: %v", host, err)
@@ -637,7 +633,6 @@ func (p *proxy) serveHTTP(w http.ResponseWriter, r *http.Request) {
 		// response structure is more likely to be accepted by locationd.
 		up, upErr := p.fetchUpstream(r, host, body)
 		if upErr == nil {
-			infof("[wloc] upstream location paths %s", debugLocationPaths(up.body))
 			data, st, patchErr := patchWlocBody(up.body, coords{
 				Longitude:    tgt.Longitude,
 				Latitude:     tgt.Latitude,
@@ -651,7 +646,6 @@ func (p *proxy) serveHTTP(w http.ResponseWriter, r *http.Request) {
 				} else {
 					infof("[wloc] patched upstream %s%s locations=%d wifi=%d cell=%d skipped=%d (%d -> %d bytes)",
 						host, r.URL.Path, st.locations, st.wifi, st.cell, st.skipped, len(up.body), len(outBody))
-					infof("[wloc] patched location paths %s", debugLocationPaths(data))
 					up.writeTo(w, outBody, true)
 					return
 				}
