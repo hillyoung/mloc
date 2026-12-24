@@ -3,6 +3,7 @@ package main
 import (
 	"bufio"
 	"bytes"
+	"compress/gzip"
 	"crypto/rand"
 	"crypto/rsa"
 	"crypto/tls"
@@ -25,8 +26,11 @@ import (
 )
 
 var wlocHosts = map[string]bool{
-	"gs-loc.apple.com":    true,
-	"gs-loc-cn.apple.com": true,
+	"gs-loc.apple.com":                           true,
+	"gs-loc-cn.apple.com":                        true,
+	"gsp-ssl.ls.apple.com":                       true,
+	"bluedot.is.autonavi.com":                    true,
+	"bluedot.is.autonavi.com.gds.alibabadns.com": true,
 }
 
 func normalizeHost(h string) string {
@@ -435,6 +439,7 @@ func (p *proxy) handleClient(conn net.Conn) {
 		return
 	}
 	host = normalizeHost(host)
+	infof("[proxy] CONNECT %s:%s", host, port)
 	if isWlocHost(host) && port == "443" {
 		if _, err := p.chains.get(host); err != nil {
 			errorf("[mitm] CONNECT %s: fetch origin chain failed: %v", host, err)
@@ -540,6 +545,64 @@ func makeUpstreamRequest(r *http.Request, host string) *http.Request {
 	return outReq
 }
 
+type upstreamResponse struct {
+	header http.Header
+	status int
+	body   []byte
+}
+
+// fetchUpstream forwards the original request and buffers the response.
+func (p *proxy) fetchUpstream(r *http.Request, host string, body []byte) (*upstreamResponse, error) {
+	outReq := makeUpstreamRequest(r, host)
+	outReq.Body = io.NopCloser(bytes.NewReader(body))
+	outReq.ContentLength = int64(len(body))
+	resp, err := p.client.Transport.RoundTrip(outReq)
+	if err != nil {
+		return nil, err
+	}
+	defer resp.Body.Close()
+	upBody, err := io.ReadAll(io.LimitReader(resp.Body, 32<<20))
+	if err != nil {
+		return nil, err
+	}
+	return &upstreamResponse{
+		header: resp.Header.Clone(),
+		status: resp.StatusCode,
+		body:   upBody,
+	}, nil
+}
+
+// writeTo sends the buffered upstream response, optionally replacing the body
+// with a patched one. Patched bodies keep the upstream content encoding.
+func (u *upstreamResponse) writeTo(w http.ResponseWriter, body []byte, patched bool) {
+	copyHeader(w.Header(), u.header)
+	removeHopHeaders(w.Header())
+	if patched {
+		w.Header().Set("Content-Length", strconv.Itoa(len(body)))
+		w.WriteHeader(http.StatusOK)
+	} else {
+		w.WriteHeader(u.status)
+	}
+	_, _ = w.Write(body)
+}
+
+// encodePatchedBody matches the upstream Content-Encoding so locationd sees
+// the same wire format it would get from Apple.
+func encodePatchedBody(body []byte, header http.Header) ([]byte, error) {
+	if !strings.EqualFold(header.Get("Content-Encoding"), "gzip") {
+		return body, nil
+	}
+	var buf bytes.Buffer
+	zw := gzip.NewWriter(&buf)
+	if _, err := zw.Write(body); err != nil {
+		return nil, err
+	}
+	if err := zw.Close(); err != nil {
+		return nil, err
+	}
+	return buf.Bytes(), nil
+}
+
 func (p *proxy) serveHTTP(w http.ResponseWriter, r *http.Request) {
 	host := normalizeHost(hostOnly(r.Host))
 	if host == "" {
@@ -558,65 +621,67 @@ func (p *proxy) serveHTTP(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		_ = r.Body.Close()
-		if tgt.Enabled {
-			resp, err := buildSyntheticWLocResponse(body, tgt)
-			if err == nil {
-				infof("[wloc] synthetic response %s%s request=%d response=%d lat=%.6f lon=%.6f", host, r.URL.Path, len(body), len(resp), tgt.Latitude, tgt.Longitude)
-				w.Header().Set("Content-Type", "application/x-www-form-urlencoded")
-				w.Header().Set("Content-Length", strconv.Itoa(len(resp)))
-				w.WriteHeader(http.StatusOK)
-				_, _ = w.Write(resp)
+		if !tgt.Enabled {
+			infof("[wloc] no target set, forwarding %s%s upstream", host, r.URL.Path)
+			up, err := p.fetchUpstream(r, host, body)
+			if err != nil {
+				errorf("[upstream] %s %s%s: %v", r.Method, host, r.URL.Path, err)
+				http.Error(w, "wloc-mitm: upstream error", http.StatusBadGateway)
 				return
 			}
-			warnf("[wloc] synthetic failed %s%s: %v (trying upstream)", host, r.URL.Path, err)
-		} else {
-			infof("[wloc] no target set, forwarding %s%s upstream", host, r.URL.Path)
-		}
-		// Fallback / passthrough: forward the original request body upstream.
-		outReq := makeUpstreamRequest(r, host)
-		outReq.Body = io.NopCloser(bytes.NewReader(body))
-		outReq.ContentLength = int64(len(body))
-		resp, err := p.client.Transport.RoundTrip(outReq)
-		if err != nil {
-			errorf("[upstream] %s %s%s: %v", r.Method, host, r.URL.Path, err)
-			http.Error(w, "wloc-mitm: upstream error", http.StatusBadGateway)
+			up.writeTo(w, up.body, false)
 			return
 		}
-		defer resp.Body.Close()
-		upBody, err := io.ReadAll(io.LimitReader(resp.Body, 32<<20))
-		if err != nil {
-			errorf("[wloc] read upstream body %s%s: %v", host, r.URL.Path, err)
-			http.Error(w, "wloc-mitm: read upstream error", http.StatusBadGateway)
-			return
-		}
-		outBody := upBody
-		patched := false
-		if tgt.Enabled {
-			data, st, err := patchWlocBody(upBody, coords{
+
+		// Prefer patching the real upstream response: preserving Apple's
+		// response structure is more likely to be accepted by locationd.
+		up, upErr := p.fetchUpstream(r, host, body)
+		if upErr == nil {
+			infof("[wloc] upstream location paths %s", debugLocationPaths(up.body))
+			data, st, patchErr := patchWlocBody(up.body, coords{
 				Longitude:    tgt.Longitude,
 				Latitude:     tgt.Latitude,
 				Accuracy:     int(math.Round(tgt.HorizontalAccuracy)),
 				RandomRadius: 0,
 			})
-			if err == nil {
-				outBody = data
-				patched = true
-				infof("[wloc] patched upstream %s%s locations=%d wifi=%d cell=%d skipped=%d (%d -> %d bytes)",
-					host, r.URL.Path, st.locations, st.wifi, st.cell, st.skipped, len(upBody), len(outBody))
-			} else {
-				warnf("[wloc] upstream patch failed %s%s: %v (passing through)", host, r.URL.Path, err)
+			if patchErr == nil && st.locations > 0 {
+				outBody, encErr := encodePatchedBody(data, up.header)
+				if encErr != nil {
+					warnf("[wloc] encode patched body failed %s%s: %v (trying synthetic)", host, r.URL.Path, encErr)
+				} else {
+					infof("[wloc] patched upstream %s%s locations=%d wifi=%d cell=%d skipped=%d (%d -> %d bytes)",
+						host, r.URL.Path, st.locations, st.wifi, st.cell, st.skipped, len(up.body), len(outBody))
+					infof("[wloc] patched location paths %s", debugLocationPaths(data))
+					up.writeTo(w, outBody, true)
+					return
+				}
 			}
-		}
-		copyHeader(w.Header(), resp.Header)
-		removeHopHeaders(w.Header())
-		if patched {
-			w.Header().Del("Content-Encoding")
-			w.Header().Set("Content-Length", strconv.Itoa(len(outBody)))
-			w.WriteHeader(http.StatusOK)
+			if patchErr != nil {
+				warnf("[wloc] upstream patch failed %s%s: %v (trying synthetic)", host, r.URL.Path, patchErr)
+			} else {
+				warnf("[wloc] upstream patch found no locations %s%s (trying synthetic)", host, r.URL.Path)
+			}
 		} else {
-			w.WriteHeader(resp.StatusCode)
+			warnf("[wloc] upstream fetch failed %s%s: %v (trying synthetic)", host, r.URL.Path, upErr)
 		}
-		_, _ = w.Write(outBody)
+
+		// Fall back to a synthetic response when the upstream cannot be used.
+		if resp, err := buildSyntheticWLocResponse(body, tgt); err == nil {
+			infof("[wloc] synthetic response %s%s request=%d response=%d lat=%.6f lon=%.6f", host, r.URL.Path, len(body), len(resp), tgt.Latitude, tgt.Longitude)
+			w.Header().Set("Content-Type", "application/x-www-form-urlencoded")
+			w.Header().Set("Content-Length", strconv.Itoa(len(resp)))
+			w.WriteHeader(http.StatusOK)
+			_, _ = w.Write(resp)
+			return
+		} else {
+			warnf("[wloc] synthetic failed %s%s: %v (passing through)", host, r.URL.Path, err)
+		}
+
+		if up != nil {
+			up.writeTo(w, up.body, false)
+			return
+		}
+		http.Error(w, "wloc-mitm: upstream error", http.StatusBadGateway)
 		return
 	}
 	// Other gs-loc paths: transparent upstream forward.

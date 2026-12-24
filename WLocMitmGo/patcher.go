@@ -383,6 +383,140 @@ func patchPayload(e []byte, t coords) ([]byte, wlocStats, error) {
 		strings.Join(errs, " | "), strings.Join(rawErrs, " | "))
 }
 
+// debugLocationPaths returns the protobuf paths of location-like messages in a
+// WLOC response. Used to check whether a response carries a top-level location
+// that patchWlocBody does not touch.
+func debugLocationPaths(body []byte) string {
+	raw := body
+	compressed := false
+	if len(raw) >= 2 && raw[0] == 0x1f && raw[1] == 0x8b {
+		compressed = true
+		zr, err := gzip.NewReader(bytes.NewReader(raw))
+		if err != nil {
+			return "gzip: " + err.Error()
+		}
+		decoded, err := io.ReadAll(zr)
+		zr.Close()
+		if err != nil {
+			return "gunzip: " + err.Error()
+		}
+		raw = decoded
+	}
+	payload := raw
+	var suffix []byte
+	frameDesc := fmt.Sprintf("raw len=%d gzip=%v", len(raw), compressed)
+	for base := 0; base <= 96 && base+10 <= len(raw); base++ {
+		n := int(raw[base+8])<<8 | int(raw[base+9])
+		if n <= 0 || base+10+n > len(raw) {
+			continue
+		}
+		candidate := raw[base+10 : base+10+n]
+		if _, err := parseMessage(candidate); err == nil {
+			payload = candidate
+			suffix = raw[base+10+n:]
+			frameDesc = fmt.Sprintf("frame@%d len=%d suffix=%d gzip=%v", base, n, len(suffix), compressed)
+			break
+		}
+	}
+	var out []string
+	seen := make(map[string]bool)
+	var walk func([]byte, string, int)
+	walk = func(b []byte, path string, depth int) {
+		fields, err := parseMessage(b)
+		if err != nil {
+			return
+		}
+		var lat, lon *int64
+		for _, f := range fields {
+			if f.wire != 0 {
+				continue
+			}
+			v := int64(f.varint)
+			switch f.no {
+			case 1:
+				if v >= -9000000000 && v <= 9000000000 {
+					lat = &v
+				}
+			case 2:
+				if v >= -18000000000 && v <= 18000000000 {
+					lon = &v
+				}
+			}
+		}
+		if lat != nil && lon != nil && (*lat != 0 || *lon != 0) {
+			key := path
+			if key == "" {
+				key = "root"
+			}
+			entry := fmt.Sprintf("%s(%.6f,%.6f)", key, float64(*lat)/1e8, float64(*lon)/1e8)
+			if !seen[entry] {
+				seen[entry] = true
+				out = append(out, entry)
+			}
+		}
+		if depth >= 4 {
+			return
+		}
+		for _, f := range fields {
+			if f.wire == 2 && len(f.value) > 0 {
+				walk(f.value, fmt.Sprintf("%s%d.", path, f.no), depth+1)
+			}
+		}
+	}
+	walk(payload, "", 0)
+	if len(suffix) > 0 {
+		walk(suffix, "suffix.", 0)
+	}
+	if len(out) == 0 {
+		return frameDesc + " locations=none"
+	}
+	if len(out) > 30 {
+		out = append(out[:30], "...")
+	}
+	var summary []string
+	if fields, err := parseMessage(payload); err == nil {
+		counts := make(map[string]int)
+		var order []string
+		var extras []string
+		for _, f := range fields {
+			key := fmt.Sprintf("%d/w%d", f.no, f.wire)
+			if counts[key] == 0 {
+				order = append(order, key)
+			}
+			counts[key]++
+			if f.no == 2 || f.no == 22 || f.no == 24 {
+				continue
+			}
+			switch f.wire {
+			case 0:
+				extras = append(extras, fmt.Sprintf("%s=%d", key, f.varint))
+			case 1, 5:
+				extras = append(extras, fmt.Sprintf("%s=%x", key, f.value))
+			case 2:
+				child, err := parseMessage(f.value)
+				if err != nil {
+					extras = append(extras, fmt.Sprintf("%s len=%d", key, len(f.value)))
+					continue
+				}
+				var childKeys []string
+				for _, c := range child {
+					childKeys = append(childKeys, fmt.Sprintf("%d/w%d", c.no, c.wire))
+				}
+				extras = append(extras, fmt.Sprintf("%s{%s}", key, strings.Join(childKeys, ",")))
+			}
+		}
+		var fieldSummary []string
+		for _, key := range order {
+			fieldSummary = append(fieldSummary, fmt.Sprintf("%s x%d", key, counts[key]))
+		}
+		summary = append(summary, "fields: "+strings.Join(fieldSummary, " "))
+		if len(extras) > 0 {
+			summary = append(summary, "other: "+strings.Join(extras, " | "))
+		}
+	}
+	return frameDesc + " " + strings.Join(summary, " ") + " " + strings.Join(out, "; ")
+}
+
 func applyRandomRadius(t coords) coords {
 	if !(t.RandomRadius > 0) {
 		return t

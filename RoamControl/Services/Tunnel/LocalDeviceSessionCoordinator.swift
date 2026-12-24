@@ -51,11 +51,21 @@ final class LocalDeviceSessionCoordinator {
     /// 真实定位刚恢复时的短暂提示。
     private(set) var wlocRealLocationRestoredNotice = false
 
+    /// CoreLocation 最近一次回报（诊断用）：用来判断系统到底把定位报成了什么。
+    private(set) var wlocLastReport: LiveLocationTelemetry?
+    /// 最近一次回报离期望目标（GCJ-02）的距离，米。
+    private(set) var wlocLastReportDistanceMetres: Double?
+
     private var wlocSessionActive = false
     private var wlocCurrentTarget: WlocMitmTarget?
     private var wlocSelectedName = "目标位置"
     private var wlocLastSpoofedTarget: WlocMitmTarget?
     private var wlocLastSpoofedName = ""
+    /// 判定「已生效」时用的期望回报坐标：地图选取的原始 GCJ-02 坐标。
+    /// `wlocCurrentTarget` 是下发给 gs-loc 的 WGS-84 坐标，国内 CoreLocation 回报的是 GCJ-02，
+    /// 两者相差一个国测偏移（华东约 500 米），直接比会误判未生效，所以单独存一份原始坐标做比较。
+    private var wlocExpectedReport: CLLocationCoordinate2D?
+    private var wlocLastSpoofedReport: CLLocationCoordinate2D?
 
     private enum WlocRefreshGuideMode { case lock, restore }
     private var wlocRefreshGuideMode: WlocRefreshGuideMode?
@@ -121,8 +131,10 @@ final class LocalDeviceSessionCoordinator {
 
         let proxyTarget = wlocMitmTarget(for: target)
         wlocCurrentTarget = proxyTarget
+        wlocExpectedReport = CLLocationCoordinate2D(latitude: target.latitude, longitude: target.longitude)
         wlocSelectedName = target.name
         wlocLastSpoofedTarget = proxyTarget
+        wlocLastSpoofedReport = wlocExpectedReport
         wlocLastSpoofedName = target.name
 
         Task { @MainActor [weak self] in
@@ -178,8 +190,10 @@ final class LocalDeviceSessionCoordinator {
         guard workerIsRunning, case .active = phase, wlocSessionActive else { return .unavailable }
         let mitmTarget = wlocMitmTarget(for: target)
         wlocCurrentTarget = mitmTarget
+        wlocExpectedReport = CLLocationCoordinate2D(latitude: target.latitude, longitude: target.longitude)
         wlocSelectedName = target.name
         wlocLastSpoofedTarget = mitmTarget
+        wlocLastSpoofedReport = wlocExpectedReport
         wlocLastSpoofedName = target.name
         LocalTunnelController.shared.updateWlocTarget(mitmTarget)
         phase = .active(target)
@@ -201,6 +215,7 @@ final class LocalDeviceSessionCoordinator {
     func stop() {
         if wlocSessionActive {
             let lastTarget = wlocCurrentTarget
+            let lastReport = wlocExpectedReport
             let lastName = wlocSelectedName
             cancellationRequested = true
             stopWlocMonitoring()
@@ -212,6 +227,7 @@ final class LocalDeviceSessionCoordinator {
             phase = .idle
             if let lastTarget {
                 wlocLastSpoofedTarget = lastTarget
+                wlocLastSpoofedReport = lastReport
                 wlocLastSpoofedName = lastName
                 DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) { [weak self] in
                     guard let self, !self.wlocSessionActive, self.wlocLastSpoofedTarget != nil else { return }
@@ -382,16 +398,41 @@ final class LocalDeviceSessionCoordinator {
         wlocLocationConfirmed = false
         wlocNeedsLocationRefresh = false
         wlocCurrentTarget = nil
+        wlocExpectedReport = nil
         if wlocRefreshGuideMode == .lock {
             wlocRefreshGuideMode = nil
         }
     }
 
-    private func evaluateWlocConfirmation(_ telemetry: LiveLocationTelemetry) {
-        guard wlocSessionActive, let target = wlocCurrentTarget else { return }
-        let expected = CLLocation(latitude: target.latitude, longitude: target.longitude)
+    /// CoreLocation 在不同地区/系统版本可能返回 WGS-84 或 GCJ-02，两种参考点都算一遍，取较小距离。
+    private func wlocReferenceCoordinates(
+        wgs: WlocMitmTarget?,
+        gcj: CLLocationCoordinate2D?
+    ) -> [CLLocationCoordinate2D] {
+        var references: [CLLocationCoordinate2D] = []
+        if let wgs {
+            references.append(CLLocationCoordinate2D(latitude: wgs.latitude, longitude: wgs.longitude))
+        }
+        if let gcj {
+            references.append(gcj)
+        }
+        return references
+    }
+
+    /// 记录 CoreLocation 最近一次回报与它离参考点的距离，仅供诊断页展示。
+    private func recordWlocTelemetry(_ telemetry: LiveLocationTelemetry, references: [CLLocationCoordinate2D]) {
+        wlocLastReport = telemetry
         let actual = CLLocation(latitude: telemetry.latitude, longitude: telemetry.longitude)
-        let confirmed = expected.distance(from: actual) <= 500
+        wlocLastReportDistanceMetres = references
+            .map { CLLocation(latitude: $0.latitude, longitude: $0.longitude).distance(from: actual) }
+            .min()
+    }
+
+    private func evaluateWlocConfirmation(_ telemetry: LiveLocationTelemetry) {
+        let references = wlocReferenceCoordinates(wgs: wlocCurrentTarget, gcj: wlocExpectedReport)
+        recordWlocTelemetry(telemetry, references: references)
+        guard wlocSessionActive, let distance = wlocLastReportDistanceMetres else { return }
+        let confirmed = distance <= 500
         guard confirmed != wlocLocationConfirmed else { return }
         wlocLocationConfirmed = confirmed
         guard confirmed else { return }
@@ -630,12 +671,13 @@ final class LocalDeviceSessionCoordinator {
     }
 
     private func evaluateWlocRestore(_ telemetry: LiveLocationTelemetry) {
-        guard wlocRestoringRealLocation, let spoofed = wlocLastSpoofedTarget else { return }
+        let references = wlocReferenceCoordinates(wgs: wlocLastSpoofedTarget, gcj: wlocLastSpoofedReport)
+        recordWlocTelemetry(telemetry, references: references)
+        guard wlocRestoringRealLocation else { return }
         // 只认新回报的定位，避免拿停止前的缓存值误判。
         guard abs(telemetry.timestamp.timeIntervalSinceNow) < 15 else { return }
-        let spoofedLocation = CLLocation(latitude: spoofed.latitude, longitude: spoofed.longitude)
-        let actual = CLLocation(latitude: telemetry.latitude, longitude: telemetry.longitude)
-        if spoofedLocation.distance(from: actual) > 500 {
+        guard let distance = wlocLastReportDistanceMetres else { return }
+        if distance > 500 {
             finishWlocRestore(success: true)
         }
     }

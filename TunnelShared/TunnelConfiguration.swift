@@ -29,8 +29,15 @@ enum TunnelConfiguration {
     static let wlocProxyPort: UInt16 = 19090
     /// 扩展内 Go 管理接口（日志/目标更新）监听的本机端口。
     static let wlocAdminPort: UInt16 = 19091
-    /// 需要走代理改写的 Apple 网络定位域名。
-    static let wlocHosts = ["gs-loc.apple.com", "gs-loc-cn.apple.com"]
+    /// 需要走代理改写的网络定位域名。除 Apple gs-loc 外，国内系统还会查询
+    /// 高德 bluedot；上游 wloc 的规则也覆盖这些域名，漏掉会让真实定位来源压过伪造结果。
+    static let wlocHosts = [
+        "gs-loc.apple.com",
+        "gs-loc-cn.apple.com",
+        "gsp-ssl.ls.apple.com",
+        "bluedot.is.autonavi.com",
+        "bluedot.is.autonavi.com.gds.alibabadns.com",
+    ]
 
     static func encodeWlocTarget(_ target: WlocMitmTarget) -> String {
         guard let data = try? JSONEncoder().encode(target) else { return "" }

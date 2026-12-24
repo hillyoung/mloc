@@ -53,6 +53,7 @@ struct ConnectionHealthView: View {
                         symbol: appModel.deviceSession.wlocLocationConfirmed ? "checkmark.circle.fill" : "hourglass",
                         color: appModel.deviceSession.wlocLocationConfirmed ? .green : .indigo
                     )
+                    coreLocationReadoutRow
                 } else if appModel.deviceSession.wlocNeedsRestoreRefresh {
                     statusRow(
                         title: "真实定位",
@@ -128,6 +129,38 @@ struct ConnectionHealthView: View {
 
     // MARK: - 状态派生
 
+    /// CoreLocation 实际回报的定位，用来区分「系统没采用」和「采用了但 App 没确认」。
+    @ViewBuilder
+    private var coreLocationReadoutRow: some View {
+        if let report = appModel.deviceSession.wlocLastReport {
+            let dist = appModel.deviceSession.wlocLastReportDistanceMetres
+            let withinThreshold = (dist ?? .greatestFiniteMagnitude) <= 500
+            let distText = dist.map { "距目标 \(Int($0.rounded())) m" } ?? "距目标 —"
+            let ageText = "\(Int(max(0, -report.timestamp.timeIntervalSinceNow))) s 前"
+            statusRow(
+                title: "系统回报定位",
+                value: "\(String(format: "%.5f, %.5f", report.latitude, report.longitude)) · \(distText) · 精度 \(Int(report.horizontalAccuracy.rounded())) m · \(ageText)",
+                symbol: withinThreshold ? "location.fill" : "location.slash",
+                color: withinThreshold ? .green : .orange
+            )
+            let sim = report.isSimulatedBySoftware.map { $0 ? "是" : "否" } ?? "未知"
+            let acc = report.isProducedByAccessory.map { $0 ? "是" : "否" } ?? "未知"
+            statusRow(
+                title: "回报来源",
+                value: "软件模拟：\(sim) · 配件：\(acc)",
+                symbol: "dot.radiowaves.left.and.right",
+                color: .secondary
+            )
+        } else {
+            statusRow(
+                title: "系统回报定位",
+                value: "暂无回报",
+                symbol: "location.slash",
+                color: .orange
+            )
+        }
+    }
+
     private func statusRow(title: String, value: String, symbol: String, color: Color) -> some View {
         LabeledContent(title) {
             HStack(spacing: 6) {
@@ -194,6 +227,18 @@ struct ConnectionHealthView: View {
         }
     }
 
+    private var coreLocationDiagnosticsLine: String {
+        guard let report = appModel.deviceSession.wlocLastReport else {
+            return "系统回报定位：暂无回报"
+        }
+        let dist = appModel.deviceSession.wlocLastReportDistanceMetres
+            .map { "\(Int($0.rounded())) m" } ?? "—"
+        let sim = report.isSimulatedBySoftware.map { $0 ? "是" : "否" } ?? "未知"
+        let acc = report.isProducedByAccessory.map { $0 ? "是" : "否" } ?? "未知"
+        let age = Int(max(0, -report.timestamp.timeIntervalSinceNow))
+        return "系统回报定位：\(String(format: "%.5f, %.5f", report.latitude, report.longitude)) · 距目标 \(dist) · 精度 \(Int(report.horizontalAccuracy.rounded())) m · \(age)s 前 · 软件模拟 \(sim) · 配件 \(acc)"
+    }
+
     private var diagnosticsText: String {
         let version = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "?"
         let build = Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String ?? "?"
@@ -208,6 +253,7 @@ struct ConnectionHealthView: View {
             "本机隧道：\(tunnelText)",
             "位置阶段：\(phaseText)",
             "模拟位置确认：\(appModel.deviceSession.wlocLocationConfirmed ? "是" : "否")",
+            coreLocationDiagnosticsLine,
             "真实定位恢复中：\(appModel.deviceSession.wlocRestoringRealLocation ? "是" : "否")",
             "真实定位需刷新：\(appModel.deviceSession.wlocNeedsRestoreRefresh ? "是" : "否")",
         ].joined(separator: "\n")
