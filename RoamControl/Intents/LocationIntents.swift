@@ -37,7 +37,7 @@ struct StartLocationSimulationIntent: AppIntent {
     static var title: LocalizedStringResource = "开始位置模拟"
 
     static var description = IntentDescription(
-        "把这台 iPhone 的位置通过本机 WLOC MITM 代理切换到指定的收藏地点。"
+        "把这台设备的位置通过本机 WLOC MITM 代理切换到指定的收藏地点。"
     )
 
     /// 必须打开应用执行：建立会话需要应用在前台运行。
