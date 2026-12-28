@@ -28,7 +28,7 @@ struct SessionRecoveryView: View {
         .padding(.top, 12)
         .padding(.bottom, 24)
         .frame(maxWidth: 520)
-        .glassEffect(.regular, in: RoundedRectangle(cornerRadius: 32, style: .continuous))
+        .wlocGlass(in: RoundedRectangle(cornerRadius: 32, style: .continuous))
         .shadow(color: .black.opacity(0.24), radius: 28, y: 12)
     }
 

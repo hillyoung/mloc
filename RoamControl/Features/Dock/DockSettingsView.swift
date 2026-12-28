@@ -68,7 +68,9 @@ struct DockSettingsView: View {
                     }
                 }
             }
-            .scrollContentBackground(.hidden)
+            .onAppear {
+                UITableView.appearance().backgroundColor = .clear
+            }
         }
         .background(Color(uiColor: .systemGroupedBackground).ignoresSafeArea())
         .navigationTitle("侧边栏")

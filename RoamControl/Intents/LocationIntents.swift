@@ -1,6 +1,7 @@
 import AppIntents
 import Foundation
 
+@available(iOS 16.0, *)
 enum LocationIntentError: Error, CustomLocalizedStringResourceConvertible {
     case unavailable
     case needsForeground(String)
@@ -27,12 +28,13 @@ private func waitForSessionOutcome(
     for _ in 0..<sessionSettleTimeout {
         let phase = model.deviceSession.phase
         if isDone(phase) { return phase }
-        try? await Task.sleep(for: .milliseconds(250))
+        try? await Task.sleep(nanoseconds: 250_000_000)
     }
     return model.deviceSession.phase
 }
 
 /// 把设备上报的位置切换到指定的收藏地点。
+@available(iOS 16.0, *)
 struct StartLocationSimulationIntent: AppIntent {
     static var title: LocalizedStringResource = "开始位置模拟"
 
@@ -81,6 +83,7 @@ struct StartLocationSimulationIntent: AppIntent {
 }
 
 /// 停止位置模拟，让设备回到真实位置。
+@available(iOS 16.0, *)
 struct RestoreRealLocationIntent: AppIntent {
     static var title: LocalizedStringResource = "恢复真实位置"
 
@@ -131,6 +134,7 @@ struct RestoreRealLocationIntent: AppIntent {
 /// 快捷指令做一键切换时用它分支：读的是 wloc 自己的会话状态，而不是 VPN 的连接
 /// 状态。「获取当前 VPN」拿不到 `NETunnelProviderManager` 配置的实时连接状态——
 /// 内置隧道明明连着，它也报未连接，据此判断会一直走设置位置那条路。
+@available(iOS 16.0, *)
 struct LocationSimulationStateIntent: AppIntent {
     static var title: LocalizedStringResource = "是否正在模拟位置"
 
@@ -158,6 +162,7 @@ struct LocationSimulationStateIntent: AppIntent {
 }
 
 /// 在指定收藏地点（或当前位置）规划一条跑步环线并开始位置模拟。
+@available(iOS 16.0, *)
 struct StartRunningLoopIntent: AppIntent {
     static var title: LocalizedStringResource = "开始跑步环线"
 
@@ -192,6 +197,7 @@ struct StartRunningLoopIntent: AppIntent {
 }
 
 /// 无需用户配置即可在「快捷指令」与 Siri 中直接使用的入口。
+@available(iOS 16.0, *)
 struct WlocShortcuts: AppShortcutsProvider {
     static var appShortcuts: [AppShortcut] {
         AppShortcut(

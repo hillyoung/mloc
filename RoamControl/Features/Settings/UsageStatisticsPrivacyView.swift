@@ -47,7 +47,7 @@ struct UsageStatisticsPrivacyView: View {
 }
 
 #Preview {
-    NavigationStack {
+    NavigationView {
         UsageStatisticsPrivacyView()
     }
 }

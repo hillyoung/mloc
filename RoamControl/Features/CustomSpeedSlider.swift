@@ -16,8 +16,7 @@ struct CustomSpeedSlider: View {
                     .foregroundStyle(speed.isCustom ? Color.wlocAccent : .secondary)
                 Spacer(minLength: 8)
                 Text(String(format: "%.1f km/h", speed.kilometresPerHour))
-                    .font(.caption)
-                    .fontWeight(speed.isCustom ? .semibold : .regular)
+                    .font(.caption.weight(speed.isCustom ? .semibold : .regular))
                     .foregroundStyle(speed.isCustom ? Color.wlocAccent : .secondary)
                     .monospacedDigit()
             }

@@ -141,8 +141,8 @@ private enum AboutSection: Hashable {
 }
 
 #Preview {
-    NavigationStack {
+    NavigationView {
         AboutRoamControlView()
-            .environment(AppModel())
+            .environmentObject(AppModel())
     }
 }

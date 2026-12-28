@@ -1,6 +1,5 @@
 import CoreLocation
 import MapKit
-import Observation
 
 /// 天气相关的设置。
 enum WeatherSettings {
@@ -14,23 +13,19 @@ enum WeatherSettings {
 /// 这里自己记着最近一次的位置当锚点——正在连接、停止中这类暂时没有定位的时候，天气仍按它显示，
 /// 卡片上注明是上次定位处的。一次定位都没拿到过就没有锚点，也就没有角标。
 @MainActor
-@Observable
-final class WeatherViewModel {
-    private(set) var snapshot: WeatherSnapshot?
+final class WeatherViewModel: ObservableObject {
+    @Published private(set) var snapshot: WeatherSnapshot?
     /// 锚点所在的城市名，反查不到时是 nil，界面退回显示「当前位置」。
-    private(set) var placeName: String?
-    private(set) var isLoading = false
+    @Published private(set) var placeName: String?
+    @Published private(set) var isLoading = false
     /// 最近一次刷新失败了；旧的快照还留着，卡片里提一句。
-    private(set) var lastRefreshFailed = false
+    @Published private(set) var lastRefreshFailed = false
 
     /// 最近一次的定位（地图坐标：国内是 GCJ-02，请求时再转成 WGS-84）。
-    @ObservationIgnored
     private var anchor: CLLocationCoordinate2D?
     /// 当前快照是在哪个位置查的。
-    @ObservationIgnored
     private var snapshotAnchor: CLLocationCoordinate2D?
     /// 当前地名是在哪个位置反查的。
-    @ObservationIgnored
     private var nameAnchor: CLLocationCoordinate2D?
 
     /// 数据多久算新：天气一刻钟里变不了多少，不必每次碰一下都重查。
@@ -86,6 +81,22 @@ final class WeatherViewModel {
         placeName = nil
         nameAnchor = nil
 
+        if #available(iOS 26.0, *) {
+            await resolveNameModern(for: coordinate)
+            return
+        }
+        let placemarks = try? await CLGeocoder().reverseGeocodeLocation(
+            CLLocation(latitude: coordinate.latitude, longitude: coordinate.longitude)
+        )
+        guard let place = placemarks?.first else { return }
+        let city = place.locality ?? place.administrativeArea
+        guard let city, !city.isEmpty else { return }
+        placeName = city
+        nameAnchor = coordinate
+    }
+
+    @available(iOS 26.0, *)
+    private func resolveNameModern(for coordinate: CLLocationCoordinate2D) async {
         guard let request = MKReverseGeocodingRequest(
             location: CLLocation(latitude: coordinate.latitude, longitude: coordinate.longitude)
         ) else { return }

@@ -1,5 +1,13 @@
 import SwiftUI
 
+private struct CollapsibleCardHeightKey: PreferenceKey {
+    static var defaultValue: CGFloat = 0
+
+    static func reduce(value: inout CGFloat, nextValue: () -> CGFloat) {
+        value = nextValue()
+    }
+}
+
 /// 让底部卡片支持上下拖拽收起与展开。
 ///
 /// 向下拖动收起，仅保留顶部一小条；向上拖动或点按收起的卡片可重新展开。
@@ -19,11 +27,15 @@ struct CollapsibleCard: ViewModifier {
 
     func body(content: Content) -> some View {
         content
-            .onGeometryChange(for: CGFloat.self) { proxy in
-                proxy.size.height
-            } action: { newHeight in
-                contentHeight = newHeight
-            }
+            .background(
+                GeometryReader { proxy in
+                    Color.clear.preference(
+                        key: CollapsibleCardHeightKey.self,
+                        value: proxy.size.height
+                    )
+                }
+            )
+            .onPreferenceChange(CollapsibleCardHeightKey.self) { contentHeight = $0 }
             .offset(y: offset)
             .gesture(dragGesture)
             .simultaneousGesture(expandTapGesture)

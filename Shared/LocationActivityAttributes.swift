@@ -6,6 +6,7 @@ import Foundation
 /// 设计约定：**所有要显示的内容都由主应用算好塞进 `ContentState`，扩展只管渲染。**
 /// 扩展进程读不到主应用的设置，也不该重算业务逻辑；颜色用语义 token 字符串传，
 /// 由扩展侧映射回 `Color`（避免把不可 Codable 的 Color 放进状态）。
+@available(iOS 16.1, *)
 struct LocationActivityAttributes: ActivityAttributes {
     struct ContentState: Codable, Hashable {
         /// 大标题。空串表示「交给卡片按状态自动生成」（位置模拟中 / 步行中 / 已暂停）。

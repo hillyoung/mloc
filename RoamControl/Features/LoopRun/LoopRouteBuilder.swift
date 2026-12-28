@@ -123,14 +123,8 @@ enum LoopRouteRouter {
         to end: CLLocationCoordinate2D
     ) async throws -> [MKMapPoint] {
         let request = MKDirections.Request()
-        request.source = MKMapItem(
-            location: CLLocation(latitude: start.latitude, longitude: start.longitude),
-            address: nil
-        )
-        request.destination = MKMapItem(
-            location: CLLocation(latitude: end.latitude, longitude: end.longitude),
-            address: nil
-        )
+        request.source = MKMapItem.wloc(coordinate: start)
+        request.destination = MKMapItem.wloc(coordinate: end)
         request.transportType = .walking
         request.requestsAlternateRoutes = false
 

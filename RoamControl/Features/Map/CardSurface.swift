@@ -7,7 +7,7 @@ import SwiftUI
 struct CardSurface: ViewModifier {
     func body(content: Content) -> some View {
         content
-            .glassEffect(.regular, in: RoundedRectangle(cornerRadius: 24, style: .continuous))
+            .wlocGlass(in: RoundedRectangle(cornerRadius: 24, style: .continuous))
             .shadow(color: .black.opacity(0.15), radius: 20, y: -5)
     }
 }
@@ -15,5 +15,15 @@ struct CardSurface: ViewModifier {
 extension View {
     func cardSurface() -> some View {
         modifier(CardSurface())
+    }
+
+    /// iOS 26 用系统玻璃，旧系统用材质兜底。
+    @ViewBuilder
+    func wlocGlass<S: Shape>(in shape: S) -> some View {
+        if #available(iOS 26.0, *) {
+            self.glassEffect(.regular, in: shape)
+        } else {
+            self.background(.ultraThinMaterial, in: shape)
+        }
     }
 }

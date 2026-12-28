@@ -23,7 +23,7 @@ struct WeatherBadge: View {
         .padding(.vertical, 8)
         // 与左边连接状态徽章等高，两个并排时不一高一矮
         .frame(minHeight: 44)
-        .glassEffect(.regular, in: shape)
+        .wlocGlass(in: shape)
         .contentShape(shape)
         .scaleEffect(isPressed ? 0.94 : 1)
         .animation(.spring(response: 0.25, dampingFraction: 0.65), value: isPressed)
@@ -39,7 +39,7 @@ struct WeatherBadge: View {
                     onLongPress()
                 }
         )
-        .sensoryFeedback(.impact(weight: .medium), trigger: fireCount)
+        .wlocSensoryFeedback(.mediumImpact, trigger: fireCount)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel("天气，\(snapshot.condition.text)，\(snapshot.temperature)度")
         .accessibilityHint("长按查看详情")
@@ -71,7 +71,7 @@ struct WeatherCard: View {
         .padding(.horizontal, 20)
         .padding(.top, 22)
         .padding(.bottom, 14)
-        .glassEffect(.regular, in: RoundedRectangle(cornerRadius: 32, style: .continuous))
+        .wlocGlass(in: RoundedRectangle(cornerRadius: 32, style: .continuous))
         .shadow(color: .black.opacity(0.18), radius: 24, y: 8)
         .accessibilityElement(children: .combine)
     }
@@ -205,19 +205,19 @@ private struct WeatherLayer: ViewModifier {
                 // 停在前台不动时每刻钟补查一次，别让角标上的气温越放越旧
                 while !Task.isCancelled {
                     // 睡着时被取消（开关关了、界面走了）就直接退出，别在取消的瞬间再刷一次
-                    do { try await Task.sleep(for: .seconds(15 * 60)) } catch { break }
+                    do { try await Task.sleep(nanoseconds: 15 * 60 * 1_000_000_000) } catch { break }
                     await weather.refreshIfNeeded()
                 }
             }
-            .onChange(of: locationKey) { _, _ in sync() }
-            .onChange(of: isEnabled) { _, enabled in
+            .onChange(of: locationKey) { _ in sync() }
+            .onChange(of: isEnabled) { enabled in
                 if !enabled { isPresented = false }
             }
-            .onChange(of: scenePhase) { _, phase in
+            .onChange(of: scenePhase) { phase in
                 guard phase == .active, isEnabled else { return }
                 Task { await weather.refreshIfNeeded() }
             }
-            .onChange(of: isPresented) { _, presented in
+            .onChange(of: isPresented) { presented in
                 guard presented else { return }
                 Task { await weather.refreshIfNeeded() }
             }

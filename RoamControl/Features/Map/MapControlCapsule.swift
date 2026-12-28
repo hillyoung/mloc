@@ -56,7 +56,7 @@ struct MapControlCapsule: View {
                     .accessibilityLabel("显示我的当前位置")
                 }
             }
-            .glassEffect(.regular, in: Capsule())
+            .wlocGlass(in: Capsule())
             .shadow(color: .black.opacity(0.12), radius: 10, y: 4)
             .animation(reduceMotion ? nil : .spring(response: 0.38, dampingFraction: 0.78), value: showsCompass)
             .transition(reduceMotion ? .opacity : .scale(scale: 0.8).combined(with: .opacity))

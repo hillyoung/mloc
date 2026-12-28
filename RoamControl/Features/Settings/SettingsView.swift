@@ -1,7 +1,7 @@
 import SwiftUI
 
 struct SettingsView: View {
-    @Environment(AppModel.self) private var appModel
+    @EnvironmentObject private var appModel: AppModel
     @Environment(\.dismiss) private var dismiss
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @State private var isReplayingOnboarding = false
@@ -13,7 +13,7 @@ struct SettingsView: View {
     @AppStorage(WeatherSettings.enabledKey) private var weatherEnabled = true
 
     var body: some View {
-        NavigationStack {
+        NavigationView {
             Form {
                 CollapsibleSection("外观", key: SettingsPanel.appearance, expanded: $expandedGroups) {
                     VStack(alignment: .leading, spacing: 10) {
@@ -50,7 +50,7 @@ struct SettingsView: View {
                 CollapsibleSection("设备", key: SettingsPanel.device, expanded: $expandedGroups) {
                     NavigationLink {
                         ConnectionHealthView()
-                            .environment(appModel)
+                            .environmentObject(appModel)
                     } label: {
                         HStack {
                             Label("连接状态", systemImage: "stethoscope")
@@ -153,10 +153,10 @@ struct SettingsView: View {
                         Label("关于 MLoc", systemImage: "info.circle")
                     }
 
-                    LabeledContent("版本", value: versionText)
-                    LabeledContent("构建号", value: buildNumberText)
-                    LabeledContent("构建时间", value: buildDateText)
-                    LabeledContent("应用标识", value: bundleIdentifierText)
+                    CompatLabeledContent("版本", value: versionText)
+                    CompatLabeledContent("构建号", value: buildNumberText)
+                    CompatLabeledContent("构建时间", value: buildDateText)
+                    CompatLabeledContent("应用标识", value: bundleIdentifierText)
                         .textSelection(.enabled)
 
                     Button {
@@ -184,7 +184,7 @@ struct SettingsView: View {
         .preferredColorScheme(preferredColorScheme)
         .fullScreenCover(isPresented: $isReplayingOnboarding) {
             OnboardingView(isReplay: true)
-                .environment(appModel)
+                .environmentObject(appModel)
         }
         .confirmationDialog(
             "确定重置 MLoc？",
@@ -364,5 +364,5 @@ private enum SettingsPanel: Hashable {
 
 #Preview {
     SettingsView()
-        .environment(AppModel())
+        .environmentObject(AppModel())
 }

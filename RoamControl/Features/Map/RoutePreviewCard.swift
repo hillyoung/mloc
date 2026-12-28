@@ -615,7 +615,11 @@ private struct RouteMetric: View {
 /// 以为哪里算错了。
 enum RouteMetricFormat {
     static func distance(_ distance: CLLocationDistance) -> String {
-        if Locale.current.region?.identifier == "GB" {
+        if #available(iOS 16.0, *) {
+            if Locale.current.region?.identifier == "GB" {
+                return ukDistance(distance)
+            }
+        } else if Locale.current.regionCode == "GB" {
             return ukDistance(distance)
         }
 

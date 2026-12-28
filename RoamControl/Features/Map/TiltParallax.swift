@@ -6,10 +6,9 @@ import SwiftUI
 /// 只动玻璃层，地图本体不动：SwiftUI 地图每帧重算的成本太高。
 /// 只在前台、且没开「减弱动态效果」时运行。
 @MainActor
-@Observable
-final class TiltParallax {
+final class TiltParallax: ObservableObject {
     /// 玻璃层当前的偏移，单位为点。
-    private(set) var offset: CGSize = .zero
+    @Published private(set) var offset: CGSize = .zero
 
     /// 倾斜到这个角度（弧度，约 29°）时，偏移达到上限。
     private let fullTilt = 0.5

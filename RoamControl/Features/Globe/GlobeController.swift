@@ -1,5 +1,4 @@
 import MapKit
-import Observation
 import QuartzCore
 import SwiftUI
 
@@ -8,8 +7,7 @@ import SwiftUI
 /// 只管「现在是不是地球模式、是不是正在飞」和飞行的时间推进；
 /// 镜头怎么走由 `GlobeFlightPath` 决定，怎么落到地图上由调用方的 `apply` 决定。
 @MainActor
-@Observable
-final class GlobeController {
+final class GlobeController: ObservableObject {
     /// 飞行进行到哪个进度时做两件交接。镜头还在飞，但界面和地图样式提前换回首页，
     /// 落地那一刻就不会整屏硬切一下。
     private enum Handover {
@@ -20,16 +18,14 @@ final class GlobeController {
     }
 
     /// 地球视图是否开启：开启时首页浮层让位、收藏点以标签立在球面上。
-    private(set) var isActive = false
+    @Published private(set) var isActive = false
     /// 镜头正在飞行。此间关掉地图手势，免得用户一碰就把动画打断。
-    private(set) var isFlying = false
+    @Published private(set) var isFlying = false
     /// 地图是否还用地球的样子（卫星影像）。飞到后段会先换回用户的样式。
-    private(set) var showsGlobeStyle = false
+    @Published private(set) var showsGlobeStyle = false
 
     /// 进入前的镜头，退出时飞回去。
-    @ObservationIgnored
     private(set) var returnCamera: MapCamera?
-    @ObservationIgnored
     private var driver: FrameDriver?
 
     func begin(returningTo camera: MapCamera?) {

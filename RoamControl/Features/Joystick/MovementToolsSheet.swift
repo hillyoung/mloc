@@ -6,7 +6,7 @@ import SwiftUI
 /// 汇集不依赖固定路线的移动能力：摇杆实时控制、跑步环线自动规划、GPX 轨迹导入、手绘路径。
 /// 新增同类功能时在此追加一个分区即可，不必改动主界面。
 struct MovementToolsSheet: View {
-    @Environment(AppModel.self) private var appModel
+    @EnvironmentObject private var appModel: AppModel
     @Environment(\.dismiss) private var dismiss
 
     let joystick: JoystickController
@@ -19,7 +19,7 @@ struct MovementToolsSheet: View {
     let onBeginDrawing: () -> Void
 
     var body: some View {
-        NavigationStack {
+        NavigationView {
             List {
                 joystickSection
                 loopRunSection
@@ -31,7 +31,7 @@ struct MovementToolsSheet: View {
             .toolbar {
                 ToolbarItem(placement: .topBarTrailing) {
                     Button("完成") { dismiss() }
-                        .fontWeight(.semibold)
+                        .font(.body.weight(.semibold))
                 }
             }
         }

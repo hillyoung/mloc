@@ -4,27 +4,27 @@ import Translation
 import UniformTypeIdentifiers
 
 struct HomeView: View {
-    @Environment(AppModel.self) private var appModel
+    @EnvironmentObject private var appModel: AppModel
     @Environment(\.scenePhase) private var scenePhase
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    @State private var mapModel = MapViewModel()
-    @State private var routePlanner = RoutePlanner()
-    @State private var pathSimulation = PathSimulationController()
+    @StateObject private var mapModel = MapViewModel()
+    @StateObject private var routePlanner = RoutePlanner()
+    @StateObject private var pathSimulation = PathSimulationController()
     @State private var isShowingSettings: Bool
     @State private var isShowingSavedPlaces = false
     @State private var shouldRefreshRealLocationWhenActive = false
     @State private var visibleMapCamera: MapCamera?
     @State private var isPreparingRecoveredWalk = false
     @State private var recoveredWalkError: String?
-    @State private var joystick = JoystickController()
+    @StateObject private var joystick = JoystickController()
     /// 摇杆浮层相对默认位置的偏移。存在这里而不是浮层内部，
     /// 用户挪开之后再开关一次面板，位置还在原处。
     @State private var joystickOverlayOffset: CGSize = .zero
     /// 全球搜索遇中文时的翻译配置；设置或 invalidate 它会触发下方的 translationTask。
-    @State private var translationConfig: TranslationSession.Configuration?
-    @State private var drawing = PathDrawingSession()
+    @State private var translationConfig: Any?
+    @StateObject private var drawing = PathDrawingSession()
     /// 跑步环线：选公里数、自动规划一圈回到起点（入口在「更多移动方式」）。
-    @State private var loopRun = LoopRunPlanner()
+    @StateObject private var loopRun = LoopRunPlanner()
     /// 开跑前用户选的移动方式、速度与往返计划。环线只是临时借用「跑步」，路径收掉时还回去，
     /// 免得之后别的路线默认变成「跑步 + 上次的环线配速」。
     @State private var movementBeforeLoopRun: LoopRunMovementSnapshot?
@@ -35,19 +35,22 @@ struct HomeView: View {
     /// 手动设的路线起点；nil 时按会话状态自动取（见 effectiveRouteOrigin）。
     @State private var routeOrigin: LocationTarget?
     /// 地球视图：收藏点以标签立在球面上，点一个就沿曲线飞过去。
-    @State private var globe = GlobeController()
+    @StateObject private var globe = GlobeController()
     /// 正在改备注的收藏（地图卡片、地球标签共用这一个入口）。
     @State private var remarkTarget: LocationTarget?
     @State private var remarkText = ""
     /// 边缘侧栏是否拉开。开关放在这里，选了入口、搜索、进地球时才能统一收起。
     @State private var isDockOpen = false
     /// 天气角标与天气卡：跟着用户当前的定位走，模拟时是模拟的位置，否则是真实位置。
-    @State private var weather = WeatherViewModel()
+    @StateObject private var weather = WeatherViewModel()
     @State private var isWeatherCardPresented = false
     @AppStorage(WeatherSettings.enabledKey) private var isWeatherEnabled = true
     @FocusState private var isSearchFocused: Bool
     /// 手机倾斜时浮层的视差（只动玻璃层，地图本体不动）。
-    @State private var parallax = TiltParallax()
+    @StateObject private var parallax = TiltParallax()
+    /// 旧版 onChange 只给新值，这里自己记上一拍，供需要旧值的逻辑使用。
+    @State private var lastDeviceSessionPhase: DeviceSessionPhase = .idle
+    @State private var lastPathSourceTitle: String?
 
     init(showSettingsInitially: Bool = false) {
         _isShowingSettings = State(initialValue: showSettingsInitially)
@@ -56,8 +59,8 @@ struct HomeView: View {
     var body: some View {
         // 分段声明：一条很长的修饰符链会超出编译器的类型推断时限，拆开后每段单独推断。
         let screen = ZStack {
-            MapReader { proxy in
-                Map(position: $mapModel.cameraPosition, interactionModes: mapInteractionModes) {
+            WlocMapReader { proxy in
+                WlocMap(position: $mapModel.cameraPosition, interactionModes: mapInteractionModes) {
                     // 备选方案先画、颜色浅；选中的那条随后画，压在它们上面。
                     alternativeRoutePolylines
 
@@ -78,7 +81,7 @@ struct HomeView: View {
                             .stroke(.orange, lineWidth: 5)
                     }
 
-                    ForEach(Array(drawing.points.enumerated()), id: \.offset) { item in
+                    MapForEach(Array(drawing.points.enumerated()), id: \.offset) { item in
                         Marker(String(item.offset + 1), coordinate: item.element)
                             .tint(.orange)
                     }
@@ -126,45 +129,46 @@ struct HomeView: View {
 
                     globeMarkers
                 }
-                .roamControlMapStyle(globe.showsGlobeStyle ? .satellite : appModel.mapDisplayStyle)
-                // 让「我的位置」蓝点与精度圈保持系统原生蓝，不被 App 金色强调色染色；
-                // 自定义标注都各自显式着色，不受这里影响。
-                .tint(.blue)
-                .mapControls {
-                    MapScaleView()
-                }
-                .onMapCameraChange(frequency: .continuous) { context in
+                .wlocOnMapCameraChange(frequency: .continuous) { context in
                     // 飞行中镜头是自己一帧一帧写的，不用再读回来：每帧改一次状态，
                     // 整个首页就要跟着重算一遍。飞完由 flyToPin / exitGlobe 补上最终镜头。
                     guard !globe.isFlying else { return }
                     visibleMapCamera = context.camera
                 }
-                .onTapGesture { point in
-                    if isSearchFocused {
-                        isSearchFocused = false
-                        return
-                    }
+                .roamControlMapStyle(globe.showsGlobeStyle ? .satellite : appModel.mapDisplayStyle)
+                // 让「我的位置」蓝点与精度圈保持系统原生蓝，不被 App 金色强调色染色；
+                // 自定义标注都各自显式着色，不受这里影响。
+                .tint(.blue)
+                .simultaneousGesture(
+                    DragGesture(minimumDistance: 0)
+                        .onEnded { value in
+                            let point = value.location
+                            if isSearchFocused {
+                                isSearchFocused = false
+                                return
+                            }
 
-                    // 地球视图里点地图不选点，只能点标签；镜头还在飞（含界面已交还的最后一段）也不响应。
-                    guard !globe.isActive, !globe.isFlying else { return }
+                            // 地球视图里点地图不选点，只能点标签；镜头还在飞（含界面已交还的最后一段）也不响应。
+                            guard !globe.isActive, !globe.isFlying else { return }
 
-                    guard let coordinate = proxy.convert(point, from: .local) else { return }
+                            guard let coordinate = proxy.convert(point, from: .local) else { return }
 
-                    if drawing.isDrawing {
-                        drawing.append(coordinate)
-                        return
-                    }
+                            if drawing.isDrawing {
+                                drawing.append(coordinate)
+                                return
+                            }
 
-                    guard !pathSimulation.locksDestination else { return }
+                            guard !pathSimulation.locksDestination else { return }
 
-                    // 有多条方案时，点在耗时气泡或路线上是在挑路线，不是要换目的地。
-                    if let index = routeAlternative(at: point, proxy: proxy) {
-                        selectRouteAlternative(at: index)
-                        return
-                    }
+                            // 有多条方案时，点在耗时气泡或路线上是在挑路线，不是要换目的地。
+                            if let index = routeAlternative(at: point, proxy: proxy) {
+                                selectRouteAlternative(at: index)
+                                return
+                            }
 
-                    Task { await mapModel.selectDroppedPin(at: coordinate) }
-                }
+                            Task { await mapModel.selectDroppedPin(at: coordinate) }
+                        }
+                )
             }
             .ignoresSafeArea()
             .overlay { dockShield }
@@ -210,7 +214,7 @@ struct HomeView: View {
             .tiltParallax(parallax)
             .padding(.horizontal, 16)
             .frame(maxWidth: 560)
-            .safeAreaPadding(.top)
+            .padding(.top)
             .padding(.top, 8)
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
             .globeHidden(globe.isActive)
@@ -425,7 +429,7 @@ struct HomeView: View {
                     // 提示约 6 秒后自动收起；出现新提示时旧任务会被取消，取消后直接返回，
                     // 不能再去收起刚出现的新提示。
                     do {
-                        try await Task.sleep(for: .seconds(6))
+                        try await Task.sleep(nanoseconds: 6_000_000_000)
                     } catch {
                         return
                     }
@@ -492,23 +496,25 @@ struct HomeView: View {
             focusPendingTargetIfNeeded()
         }
         let observed = screen
-        .onChange(of: appModel.pendingFocusTarget?.id) { _, _ in
+        .onChange(of: appModel.pendingFocusTarget?.id) { _ in
             focusPendingTargetIfNeeded()
         }
-        .onChange(of: appModel.shouldPresentFavourites) { _, requested in
+        .onChange(of: appModel.shouldPresentFavourites) { requested in
             guard requested else { return }
             appModel.dismissFavouritesRequest()
             isShowingSavedPlaces = true
         }
-        .onChange(of: appModel.externalEntryError) { _, message in
+        .onChange(of: appModel.externalEntryError) { message in
             guard message != nil else { return }
             // 与地图自身的错误提示一致，几秒后自动收起。
             Task {
-                try? await Task.sleep(for: .seconds(5))
+                try? await Task.sleep(nanoseconds: 5_000_000_000)
                 appModel.clearExternalEntryError()
             }
         }
-        .onChange(of: appModel.deviceSession.phase) { oldPhase, newPhase in
+        .onChange(of: appModel.deviceSession.phase) { newPhase in
+            let oldPhase = lastDeviceSessionPhase
+            lastDeviceSessionPhase = newPhase
             pathSimulation.handleDeviceSessionPhase(
                 newPhase,
                 deviceSession: appModel.deviceSession
@@ -530,13 +536,15 @@ struct HomeView: View {
             guard oldPhase == .stopping, newPhase == .idle else { return }
             shouldRefreshRealLocationWhenActive = true
             Task { @MainActor in
-                try? await Task.sleep(for: .seconds(3))
+                try? await Task.sleep(nanoseconds: 3_000_000_000)
                 guard shouldRefreshRealLocationWhenActive, scenePhase == .active, appModel.deviceSession.phase == .idle else { return }
                 shouldRefreshRealLocationWhenActive = false
                 mapModel.showRealLocationAfterSession()
             }
         }
-        .onChange(of: pathSimulation.pathSourceTitle) { oldTitle, newTitle in
+        .onChange(of: pathSimulation.pathSourceTitle) { newTitle in
+            let oldTitle = lastPathSourceTitle
+            lastPathSourceTitle = newTitle
             let loopTitle = SimulatedPath.Source.loopRun.title
             guard oldTitle == loopTitle, newTitle != loopTitle, let saved = movementBeforeLoopRun else { return }
             movementBeforeLoopRun = nil
@@ -545,37 +553,38 @@ struct HomeView: View {
             pathSimulation.speed = saved.speed
             pathSimulation.lapPlan = saved.lapPlan
         }
-        .onChange(of: pathSimulation.phase) { _, newPhase in
+        .onChange(of: pathSimulation.phase) { newPhase in
             if newPhase == .moving {
                 routePlanner.keepOnlySelectedAlternative()
             }
             guard newPhase == .arrived else { return }
             continueRouteIfLapsRemain()
         }
-        .onChange(of: mapModel.pendingTranslationText) { _, text in
+        .onChange(of: mapModel.pendingTranslationText) { text in
             // 全球搜索遇到中文时，用系统翻译转英文。Configuration 变化触发下方的
             // translationTask；同一实例要重新翻译得先 invalidate。
             guard text != nil else { return }
-            if translationConfig == nil {
+            guard #available(iOS 18.0, *) else {
+                mapModel.finishTranslation(nil)
+                return
+            }
+            if var config = translationConfig as? TranslationSession.Configuration {
+                config.invalidate()
+                translationConfig = config
+            } else {
                 translationConfig = TranslationSession.Configuration(
                     source: Locale.Language(identifier: "zh-Hans"),
                     target: Locale.Language(identifier: "en")
                 )
-            } else {
-                translationConfig?.invalidate()
             }
         }
-        .translationTask(translationConfig) { session in
-            guard let text = mapModel.pendingTranslationText else { return }
-            do {
-                let response = try await session.translate(text)
-                mapModel.finishTranslation(response.targetText)
-            } catch {
-                // 语言包没装、下载被拒等，退回用原文（中文大概率搜不到，会提示未找到）。
-                mapModel.finishTranslation(nil)
-            }
-        }
-        .onChange(of: mapModel.selectedLocation?.id) { _, selectedLocationID in
+        .modifier(TranslationTaskCompat(
+            config: translationConfig,
+            text: mapModel.pendingTranslationText
+        ) { translated in
+            mapModel.finishTranslation(translated)
+        })
+        .onChange(of: mapModel.selectedLocation?.id) { selectedLocationID in
             // 起点是「我的位置」时先在后台定位，点预览时就不用干等。
             if selectedLocationID != nil, routeOrigin == nil, appModel.deviceSession.phase == .idle {
                 mapModel.refreshRealLocationIfNeeded()
@@ -589,7 +598,7 @@ struct HomeView: View {
                 routePlanner.clear()
             }
         }
-        .onChange(of: scenePhase) { _, newPhase in
+        .onChange(of: scenePhase) { newPhase in
             guard newPhase == .active else { return }
 
             guard shouldRefreshRealLocationWhenActive else { return }
@@ -604,10 +613,10 @@ struct HomeView: View {
         .onDisappear {
             parallax.stop()
         }
-        .onChange(of: scenePhase) { _, _ in
+        .onChange(of: scenePhase) { _ in
             syncParallax()
         }
-        .onChange(of: reduceMotion) { _, _ in
+        .onChange(of: reduceMotion) { _ in
             syncParallax()
         }
         return observed
@@ -634,19 +643,19 @@ struct HomeView: View {
                     drawing.begin()
                 }
             )
-            .environment(appModel)
+            .environmentObject(appModel)
         }
         .fileImporter(
             isPresented: $isImportingGPX,
-            allowedContentTypes: [.xml, .data],
+            allowedContentTypes: [UTType.xml, UTType.data],
             allowsMultipleSelection: false
         ) { result in
             handleGPXImport(result)
         }
-        .onChange(of: appModel.pendingGPXURL) { _, _ in
+        .onChange(of: appModel.pendingGPXURL) { _ in
             importPendingGPX()
         }
-        .onChange(of: appModel.pendingLoopRunRequest != nil) { _, hasRequest in
+        .onChange(of: appModel.pendingLoopRunRequest != nil) { hasRequest in
             guard hasRequest else { return }
             handlePendingLoopRunRequest()
         }
@@ -669,7 +678,7 @@ struct HomeView: View {
         }
         .sheet(isPresented: $isShowingSettings) {
             SettingsView()
-                .environment(appModel)
+                .environmentObject(appModel)
         }
         .sheet(isPresented: $isShowingSavedPlaces) {
             SavedPlacesView(
@@ -777,7 +786,6 @@ struct HomeView: View {
                     )
                 }
                 .frame(maxHeight: 280)
-                .scrollBounceBehavior(.basedOnSize)
             }
 
             MapSearchBar(
@@ -855,7 +863,7 @@ struct HomeView: View {
     @MapContentBuilder
     private var alternativeRoutePolylines: some MapContent {
         if showsRouteAlternatives {
-            ForEach(unselectedRouteAlternatives, id: \.offset) { item in
+            MapForEach(unselectedRouteAlternatives, id: \.offset) { item in
                 MapPolyline(item.element.route)
                     .stroke(Color.wlocAccentDeep.opacity(0.35), lineWidth: 6)
             }
@@ -866,7 +874,7 @@ struct HomeView: View {
     @MapContentBuilder
     private var routeChoiceBubbles: some MapContent {
         if showsRouteAlternatives {
-            ForEach(Array(routePlanner.alternatives.enumerated()), id: \.offset) { item in
+            MapForEach(Array(routePlanner.alternatives.enumerated()), id: \.offset) { item in
                 Annotation("", coordinate: item.element.labelCoordinate, anchor: .bottom) {
                     RouteChoiceBubble(
                         duration: item.element.durationText(at: pathSimulation.speed),
@@ -1101,7 +1109,7 @@ struct HomeView: View {
 
     @MapContentBuilder
     private var globeMarkers: some MapContent {
-        ForEach(globePlacements) { placement in
+        MapForEach(globePlacements, id: \.id) { placement in
             Annotation("", coordinate: placement.target.coordinate, anchor: placement.anchor) {
                 GlobePinView(
                     placement: placement,
@@ -1391,7 +1399,7 @@ struct HomeView: View {
             }
 
             if let candidate = loopRun.candidate {
-                ForEach(candidate.arrows) { arrow in
+                MapForEach(candidate.arrows, id: \.id) { arrow in
                     Annotation("", coordinate: arrow.coordinate, anchor: .center) {
                         LoopRunArrow(
                             bearing: arrow.bearing + (isLoopRunReversed ? 180 : 0) - normalisedMapHeading
@@ -1603,20 +1611,34 @@ private struct LoopRunMovementSnapshot {
 }
 
 private extension View {
-    @ViewBuilder
     func roamControlMapStyle(_ style: MapDisplayStyle) -> some View {
-        switch style {
-        case .standard:
-            mapStyle(.standard(elevation: .realistic))
-        case .satellite:
-            mapStyle(.imagery(elevation: .realistic))
-        case .hybrid:
-            mapStyle(.hybrid(elevation: .realistic))
-        }
+        wlocMapDisplayStyle(style)
     }
 }
 
 #Preview {
     HomeView()
-        .environment(AppModel())
+        .environmentObject(AppModel())
+}
+
+private struct TranslationTaskCompat: ViewModifier {
+    let config: Any?
+    let text: String?
+    let onResult: (String?) -> Void
+
+    func body(content: Content) -> some View {
+        if #available(iOS 18.0, *) {
+            content.translationTask(config as? TranslationSession.Configuration) { session in
+                guard let text else { return }
+                do {
+                    let response = try await session.translate(text)
+                    onResult(response.targetText)
+                } catch {
+                    onResult(nil)
+                }
+            }
+        } else {
+            content
+        }
+    }
 }

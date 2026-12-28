@@ -25,7 +25,7 @@ struct SavedPlacesView: View {
     let onClearHistory: () -> Void
 
     var body: some View {
-        NavigationStack {
+        NavigationView {
             List {
                 Section {
                     if favourites.isEmpty {

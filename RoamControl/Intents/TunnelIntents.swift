@@ -2,6 +2,7 @@ import AppIntents
 import Foundation
 
 /// 隧道的操作方式。与 LocalDevVPN 的控制动作对应，便于在快捷指令里互相替换。
+@available(iOS 16.0, *)
 enum LocalTunnelOperation: String, AppEnum {
     case enable
     case disable
@@ -20,6 +21,7 @@ enum LocalTunnelOperation: String, AppEnum {
     }
 }
 
+@available(iOS 16.0, *)
 enum TunnelIntentError: Error, CustomLocalizedStringResourceConvertible {
     case unavailable
     case needsInitialSetup
@@ -41,6 +43,7 @@ enum TunnelIntentError: Error, CustomLocalizedStringResourceConvertible {
 /// 启用、停止或切换 wloc 内置的本机隧道。
 ///
 /// 隧道由 WlocTunnel 扩展提供，缺少扩展时直接报错而不是静默失败。
+@available(iOS 16.0, *)
 struct ControlLocalTunnelIntent: AppIntent {
     static var title: LocalizedStringResource = "控制本机隧道"
 

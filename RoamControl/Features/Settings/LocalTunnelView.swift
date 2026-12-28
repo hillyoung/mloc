@@ -45,7 +45,7 @@ struct LocalTunnelView: View {
             }
             .disabled(isBusy(controller))
 
-            LabeledContent("状态") {
+            CompatLabeledContent("状态") {
                 HStack(spacing: 6) {
                     if isBusy(controller) {
                         ProgressView().controlSize(.small)
@@ -91,8 +91,8 @@ struct LocalTunnelView: View {
                     }
                 }
             } else {
-                LabeledContent("本机地址", value: controller.interfaceAddress)
-                LabeledContent("对端地址", value: controller.peerAddress)
+                CompatLabeledContent("本机地址", value: controller.interfaceAddress)
+                CompatLabeledContent("对端地址", value: controller.peerAddress)
                 Button("修改地址") {
                     syncInputs(from: controller)
                     addressError = nil

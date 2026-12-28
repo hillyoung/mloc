@@ -36,7 +36,7 @@ struct JoystickPad: View {
         .opacity(isEnabled ? 1 : 0.5)
         .allowsHitTesting(isEnabled)
         // 方向每跨一格"咔"一下，不用盯着屏幕也知道在转向。
-        .sensoryFeedback(.selection, trigger: vector.compassIndex)
+        .wlocSensoryFeedback(.selection, trigger: vector.compassIndex)
         .accessibilityElement()
         .accessibilityLabel("方向摇杆")
         .accessibilityHint("拖动以控制移动方向，松开停止")

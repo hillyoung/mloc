@@ -1,7 +1,6 @@
 import CoreLocation
 import Foundation
 import MapKit
-import Observation
 
 enum PathSimulationPhase: Equatable {
     case idle
@@ -18,52 +17,46 @@ enum PathSimulationPhase: Equatable {
 /// 控制器只关心「路径」与「速度」两件事，不关心路径来自 MapKit 路线、
 /// GPX 文件还是手绘。新增路径来源时无需改动此处。
 @MainActor
-@Observable
-final class PathSimulationController {
-    private(set) var phase: PathSimulationPhase = .idle {
+final class PathSimulationController: ObservableObject {
+    @Published private(set) var phase: PathSimulationPhase = .idle {
         didSet { syncKeepAlive() }
     }
-    private(set) var currentCoordinate: CLLocationCoordinate2D?
-    private(set) var distanceTravelled: CLLocationDistance = 0
-    private(set) var totalDistance: CLLocationDistance = 0
+    @Published private(set) var currentCoordinate: CLLocationCoordinate2D?
+    @Published private(set) var distanceTravelled: CLLocationDistance = 0
+    @Published private(set) var totalDistance: CLLocationDistance = 0
 
     /// 需要由地图自行绘制的路径坐标。
     ///
     /// 只在手绘与 GPX 时填充：MapKit 路线由 `routePlanner.route` 画成蓝色折线，
     /// 再画一遍只会重叠。另外 `path` 排除在观察之外，界面直接读它不会刷新，
     /// 所以这里单独存一份被观察的坐标串。
-    private(set) var pathCoordinates: [CLLocationCoordinate2D] = []
+    @Published private(set) var pathCoordinates: [CLLocationCoordinate2D] = []
 
     /// 路径来源的名称，例如「手绘路径」「GPX 轨迹」。
     /// MapKit 路线留空，由界面按当前移动方式显示「步行路线」一类。
-    private(set) var pathSourceTitle: String?
+    @Published private(set) var pathSourceTitle: String?
 
     /// 当前移动方式。切换后：自定义速度夹进新方式的范围保留，否则重置为默认档。
-    var mode: MovementMode = .walking {
+    @Published var mode: MovementMode = .walking {
         didSet {
             guard oldValue != mode else { return }
             speed = mode.migratedSpeed(from: speed)
         }
     }
 
-    var speed: MovementSpeed = MovementMode.walking.defaultSpeed
+    @Published var speed: MovementSpeed = MovementMode.walking.defaultSpeed
 
     /// 往返计划。到达终点后是否自动折返、折返几次。
-    var lapPlan: RouteLapPlan = .oneWay
+    @Published var lapPlan: RouteLapPlan = .oneWay
 
     /// 已走完的段数。走完整条路线一次算一段，一次往返是两段。
     /// 折返时不清零，只有换路线或重置才归零。
-    private(set) var completedLegs: Int = 0
+    @Published private(set) var completedLegs: Int = 0
 
-    @ObservationIgnored
     private(set) var path: SimulatedPath?
-    @ObservationIgnored
     private(set) var destination: LocationTarget?
-    @ObservationIgnored
     private var routeStart: LocationTarget?
-    @ObservationIgnored
     private var movementTask: Task<Void, Never>?
-    @ObservationIgnored
     private var holdsKeepAlive = false
 
     /// 是否已载入可用路径。界面据此决定显示路线卡片还是选点卡片。
@@ -355,7 +348,7 @@ final class PathSimulationController {
             var lastTick = Date.now
 
             while !Task.isCancelled {
-                try? await Task.sleep(for: .seconds(1))
+                try? await Task.sleep(nanoseconds: 1_000_000_000)
                 guard !Task.isCancelled, let self, let deviceSession else { return }
 
                 let now = Date.now

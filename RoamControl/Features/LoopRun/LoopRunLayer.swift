@@ -13,13 +13,13 @@ private struct LoopRunLayer: ViewModifier {
 
     func body(content: Content) -> some View {
         content
-            .onChange(of: planner.candidate?.id) { _, newID in
+            .onChange(of: planner.candidate?.id) { newID in
                 guard newID != nil, planner.isActive, let candidate = planner.candidate else { return }
                 mapModel.frame(candidate.points)
             }
             // 盯整个选中点而不只是它的 id：点地图选点时先是坐标文字、反查完才换成地名，
             // id 不变。同一个点只换了名字时，卡片上的起点名跟着换，但不重新规划。
-            .onChange(of: mapModel.selectedLocation) { _, target in
+            .onChange(of: mapModel.selectedLocation) { target in
                 guard planner.isActive, let target else { return }
                 if target.id == planner.start?.id {
                     planner.refreshStart(target)

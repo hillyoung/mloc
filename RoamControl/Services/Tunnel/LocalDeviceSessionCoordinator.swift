@@ -1,6 +1,5 @@
 import CoreLocation
 import Foundation
-import Observation
 import UIKit
 
 enum DeviceSessionPhase: Equatable {
@@ -28,9 +27,8 @@ enum ActiveLocationUpdateResult: Equatable {
 ///    续命期间持续 pulse 定位强制重查），全程无需用户操作；自动刷新失败才兜底
 ///    用实时活动引导手动关闭定位服务 10 秒。
 @MainActor
-@Observable
-final class LocalDeviceSessionCoordinator {
-    private(set) var phase: DeviceSessionPhase = .idle {
+final class LocalDeviceSessionCoordinator: ObservableObject {
+    @Published private(set) var phase: DeviceSessionPhase = .idle {
         didSet { onPhaseChange?(phase) }
     }
     var onPhaseChange: ((DeviceSessionPhase) -> Void)?
@@ -41,20 +39,20 @@ final class LocalDeviceSessionCoordinator {
     /// WLOC 会话是否正在运行。
     var isWlocSessionActive: Bool { wlocSessionActive }
     /// WLOC 模拟位置是否已被 CoreLocation 确认。
-    private(set) var wlocLocationConfirmed = false
+    @Published private(set) var wlocLocationConfirmed = false
     /// 等待系统采用超时，需要引导刷新定位服务。
-    private(set) var wlocNeedsLocationRefresh = false
+    @Published private(set) var wlocNeedsLocationRefresh = false
     /// 停止模拟后正在等待真实定位恢复。
-    private(set) var wlocRestoringRealLocation = false
+    @Published private(set) var wlocRestoringRealLocation = false
     /// 停止模拟后系统仍缓存模拟位置，需要刷新定位服务。
-    private(set) var wlocNeedsRestoreRefresh = false
+    @Published private(set) var wlocNeedsRestoreRefresh = false
     /// 真实定位刚恢复时的短暂提示。
-    private(set) var wlocRealLocationRestoredNotice = false
+    @Published private(set) var wlocRealLocationRestoredNotice = false
 
     /// CoreLocation 最近一次回报（诊断用）：用来判断系统到底把定位报成了什么。
-    private(set) var wlocLastReport: LiveLocationTelemetry?
-    /// 最近一次回报离期望目标（GCJ-02）的距离，米。
-    private(set) var wlocLastReportDistanceMetres: Double?
+    @Published private(set) var wlocLastReport: LiveLocationTelemetry?
+    /// 最近一次回报离期望目标的距离，米。
+    @Published private(set) var wlocLastReportDistanceMetres: Double?
 
     private var wlocSessionActive = false
     private var wlocCurrentTarget: WlocMitmTarget?
@@ -84,7 +82,7 @@ final class LocalDeviceSessionCoordinator {
     private var workerIsRunning = false
 
     /// 后台自动刷新定位是否正在进行（iOS 26+ 持续任务 / 画中画）。
-    private(set) var autoRefreshRunning = false
+    @Published private(set) var autoRefreshRunning = false
 
     /// 普通后台任务，位置会话期间兜底维持约三十秒（主保活是 BackgroundKeepAlive）。
     private var legacyBackgroundTaskID: UIBackgroundTaskIdentifier = .invalid

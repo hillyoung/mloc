@@ -11,7 +11,7 @@ struct WhatsNewSheet: View {
     let onDismiss: () -> Void
 
     var body: some View {
-        NavigationStack {
+        NavigationView {
             ScrollView {
                 VStack(alignment: .leading, spacing: 22) {
                     header

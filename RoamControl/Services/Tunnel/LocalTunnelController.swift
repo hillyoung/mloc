@@ -3,15 +3,13 @@ import Foundation
 // NEVPNConnection 等），而配置隧道必然要跨 await 持有它们。加上它把这类检查降为
 // 兼容模式，否则并发检查会把整个文件淹没。
 @preconcurrency import NetworkExtension
-import Observation
 
 /// 管理内置的本机回环隧道。
 ///
 /// 隧道由 `WlocTunnel` 扩展提供，WLOC MITM Go 代理运行在该扩展内。安装包必须包含
 /// 该扩展并具备 `packet-tunnel-provider` 与 `allow-vpn` entitlement。
 @MainActor
-@Observable
-final class LocalTunnelController {
+final class LocalTunnelController: ObservableObject {
     enum Status: Equatable {
         /// 当前安装包不含隧道扩展（标准版）。
         case unavailable
@@ -33,24 +31,17 @@ final class LocalTunnelController {
     private var manager: NETunnelProviderManager?
     /// deinit 是 nonisolated 的，碰不到受 actor 隔离的属性；这一项只在注册与注销
     /// 通知时读写，没有并发访问，故标为 nonisolated(unsafe)。
-    ///
-    /// 必须同时加 @ObservationIgnored：@Observable 会把被跟踪的属性改写成由
-    /// `_statusObserver` 支撑的计算属性，那时 nonisolated(unsafe) 落在计算属性上
-    /// 无效（编译器提示改用 nonisolated），而 nonisolated 又落到可变存储上直接报错。
-    /// 这一项不是界面状态，没人观察它，排除出跟踪即可两头都对。
-    @ObservationIgnored
     nonisolated(unsafe) private var statusObserver: NSObjectProtocol?
 
-    private(set) var status: Status
-    private(set) var interfaceAddress: String
-    private(set) var peerAddress: String
+    @Published private(set) var status: Status
+    @Published private(set) var interfaceAddress: String
+    @Published private(set) var peerAddress: String
     /// 当前这条隧道是否运行在 WLOC MITM 模式（带代理配置）。
-    private(set) var wlocMode = false
+    @Published private(set) var wlocMode = false
 
     /// 这条隧道是不是 wloc 为自己的位置会话临时拉起来的。
     /// 只有记了这一笔的隧道才会在会话结束时被收掉，见 `startForSession()`。
-    /// 不是界面状态，排除出观察跟踪，免得白白触发视图刷新。
-    @ObservationIgnored
+    /// 不是界面状态，不发布变更。
     private var ownedBySession = false
 
     /// 隧道扩展是否随包安装。
@@ -380,7 +371,7 @@ final class LocalTunnelController {
             case .disconnected, .notConfigured, .failed:
                 return
             default:
-                try? await Task.sleep(for: .milliseconds(200))
+                try? await Task.sleep(nanoseconds: 200_000_000)
             }
         }
     }
@@ -419,10 +410,10 @@ final class LocalTunnelController {
                 // startVPNTunnel 刚返回时系统可能还没来得及切到 connecting，给约 1 秒余量。
                 disconnectedPolls += 1
                 if disconnectedPolls >= 4 { return false }
-                try? await Task.sleep(for: .milliseconds(250))
+                try? await Task.sleep(nanoseconds: 250_000_000)
             case .connecting, .disconnecting:
                 disconnectedPolls = 0
-                try? await Task.sleep(for: .milliseconds(250))
+                try? await Task.sleep(nanoseconds: 250_000_000)
             }
         }
         if let manager {

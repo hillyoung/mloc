@@ -158,40 +158,47 @@ struct LocationSelectionCard: View {
     /// 模拟中又选了别的点时，「更新位置」和「停止位置模拟」并排。
     @ViewBuilder
     private var actionButtons: some View {
-        let layout = dynamicTypeSize.isAccessibilitySize
-            ? AnyLayout(VStackLayout(spacing: 8))
-            : AnyLayout(HStackLayout(spacing: 12))
+        if dynamicTypeSize.isAccessibilitySize {
+            VStack(spacing: 8) {
+                actionButtonContent
+            }
+        } else {
+            HStack(spacing: 12) {
+                actionButtonContent
+            }
+        }
+    }
 
-        layout {
-            Button(action: primaryAction) {
-                HStack(spacing: 8) {
-                    if isWorking {
-                        ProgressView()
-                            .tint(isShowingActiveTarget ? .white : .wlocOnAccent)
-                    } else {
-                        Image(systemName: primarySymbol)
-                    }
-                    Text(primaryTitle)
+    @ViewBuilder
+    private var actionButtonContent: some View {
+        Button(action: primaryAction) {
+            HStack(spacing: 8) {
+                if isWorking {
+                    ProgressView()
+                        .tint(isShowingActiveTarget ? .white : .wlocOnAccent)
+                } else {
+                    Image(systemName: primarySymbol)
                 }
-                .frame(maxWidth: .infinity)
-                .foregroundStyle(isShowingActiveTarget ? Color.white : Color.wlocOnAccent)
+                Text(primaryTitle)
+            }
+            .frame(maxWidth: .infinity)
+            .foregroundStyle(isShowingActiveTarget ? Color.white : Color.wlocOnAccent)
+        }
+        .buttonStyle(.borderedProminent)
+        .buttonBorderShape(.capsule)
+        .controlSize(.large)
+        .tint(primaryTint)
+        .disabled(isPrimaryDisabled)
+
+        if isActive && !isShowingActiveTarget {
+            Button(role: .destructive, action: onStop) {
+                Label("停止位置模拟", systemImage: "location.slash")
+                    .frame(maxWidth: .infinity)
             }
             .buttonStyle(.borderedProminent)
             .buttonBorderShape(.capsule)
             .controlSize(.large)
-            .tint(primaryTint)
-            .disabled(isPrimaryDisabled)
-
-            if isActive && !isShowingActiveTarget {
-                Button(role: .destructive, action: onStop) {
-                    Label("停止位置模拟", systemImage: "location.slash")
-                        .frame(maxWidth: .infinity)
-                }
-                .buttonStyle(.borderedProminent)
-                .buttonBorderShape(.capsule)
-                .controlSize(.large)
-                .tint(.red)
-            }
+            .tint(.red)
         }
     }
 
@@ -526,7 +533,7 @@ struct LocationSelectionCard: View {
                 UIPasteboard.general.string = text
                 copiedCoordinateTitle = title
                 Task { @MainActor in
-                    try? await Task.sleep(for: .seconds(2))
+                    try? await Task.sleep(nanoseconds: 2_000_000_000)
                     if copiedCoordinateTitle == title { copiedCoordinateTitle = nil }
                 }
             } label: {
@@ -680,7 +687,7 @@ struct LocationSelectionCard: View {
         didCopyCoordinates = true
 
         Task { @MainActor in
-            try? await Task.sleep(for: .seconds(2))
+            try? await Task.sleep(nanoseconds: 2_000_000_000)
             didCopyCoordinates = false
         }
     }

@@ -1,6 +1,5 @@
 import CoreLocation
 import Foundation
-import Observation
 
 /// 摇杆的方向输入。
 ///
@@ -47,36 +46,32 @@ enum JoystickPhase: Equatable {
 /// 与沿既定路径推进的 `PathSimulationController` 不同，
 /// 摇杆没有预设路径，而是根据当前方向与速度实时推算下一个坐标。
 @MainActor
-@Observable
-final class JoystickController {
-    private(set) var phase: JoystickPhase = .idle {
+final class JoystickController: ObservableObject {
+    @Published private(set) var phase: JoystickPhase = .idle {
         didSet { syncKeepAlive() }
     }
-    private(set) var currentCoordinate: CLLocationCoordinate2D?
-    private(set) var travelledDistance: CLLocationDistance = 0
+    @Published private(set) var currentCoordinate: CLLocationCoordinate2D?
+    @Published private(set) var travelledDistance: CLLocationDistance = 0
 
     /// 当前移动方式。切换后：自定义速度夹进新方式的范围保留，否则重置为默认档。
-    var mode: MovementMode = .walking {
+    @Published var mode: MovementMode = .walking {
         didSet {
             guard oldValue != mode else { return }
             speed = mode.migratedSpeed(from: speed)
         }
     }
 
-    var speed: MovementSpeed = MovementMode.walking.defaultSpeed
+    @Published var speed: MovementSpeed = MovementMode.walking.defaultSpeed
 
     /// 当前摇杆方向，由界面持续写入。
-    var vector: JoystickVector = .zero
+    @Published var vector: JoystickVector = .zero
 
-    @ObservationIgnored
     private var originName: String = "摇杆位置"
-    @ObservationIgnored
     private var movementTask: Task<Void, Never>?
-    @ObservationIgnored
     private var holdsKeepAlive = false
 
     /// 每次推进的间隔。取值比路径模拟更短，以获得更跟手的反馈。
-    private static let tickInterval: Duration = .milliseconds(500)
+    private static let tickInterval: UInt64 = 500_000_000
 
     var isRunning: Bool {
         switch phase {
@@ -218,7 +213,7 @@ final class JoystickController {
             var lastTick = Date.now
 
             while !Task.isCancelled {
-                try? await Task.sleep(for: Self.tickInterval)
+                try? await Task.sleep(nanoseconds: Self.tickInterval)
                 guard !Task.isCancelled, let self, let deviceSession else { return }
                 guard self.phase == .active else { return }
 

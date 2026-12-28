@@ -7,10 +7,9 @@ import Observation
 /// 用户在地图上依次点选若干点位，连成一条折线，
 /// 完成后转换为统一的 `SimulatedPath` 交给移动控制器执行。
 @MainActor
-@Observable
-final class PathDrawingSession {
-    private(set) var points: [CLLocationCoordinate2D] = []
-    private(set) var isDrawing = false
+final class PathDrawingSession: ObservableObject {
+    @Published private(set) var points: [CLLocationCoordinate2D] = []
+    @Published private(set) var isDrawing = false
 
     /// 至少两个点才能构成可移动的路径。
     var canFinish: Bool {

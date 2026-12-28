@@ -1,6 +1,5 @@
 import CoreLocation
 import Foundation
-import Observation
 
 /// 距离快捷档上的一格。
 struct LoopRunPreset: Identifiable {
@@ -18,8 +17,7 @@ struct LoopRunPreset: Identifiable {
 /// 改公里数要等一小会儿再发（滑杆一路拖过去不该每一格都打一轮请求），
 /// 新的一轮发起时上一轮的结果一律丢掉。
 @MainActor
-@Observable
-final class LoopRunPlanner {
+final class LoopRunPlanner: ObservableObject {
     /// 目标距离的范围与步进（公里）。
     static let kilometreRange: ClosedRange<Double> = 1...50
     static let kilometreStep = 0.5
@@ -38,35 +36,31 @@ final class LoopRunPlanner {
 
     /// 改了公里数后等多久才开始规划。一次规划要打好几个路线请求，系统每分钟只放行约 50 个，
     /// 连点几个档位不该每一下都发一轮。
-    static let planningDelay: Duration = .milliseconds(900)
+    static let planningDelay: UInt64 = 900_000_000
 
     /// 环线终点（也就是起点）在路线卡、历史记录、实时活动里的名字。
     /// 路线卡据此判断路径是不是被反过来走了（返回时终点会换成「路线起点」）。
     static let destinationName = "环线起点"
 
     /// 面板开着。开着时底部是环线卡片，地图上画预览。
-    private(set) var isActive = false
-    private(set) var start: LocationTarget?
+    @Published private(set) var isActive = false
+    @Published private(set) var start: LocationTarget?
     /// 目标距离，公里。
-    private(set) var kilometres = 5.0
-    var speed = MovementMode.running.defaultSpeed
-    private(set) var candidate: LoopRouteCandidate?
+    @Published private(set) var kilometres = 5.0
+    @Published var speed = MovementMode.running.defaultSpeed
+    @Published private(set) var candidate: LoopRouteCandidate?
     /// 正在等「我的位置」定位。
-    private(set) var isLocatingStart = false
+    @Published private(set) var isLocatingStart = false
     /// 正在规划（含改完公里数后的那一小段等待）。
-    private(set) var isPlanning = false
-    private(set) var errorMessage: String?
+    @Published private(set) var isPlanning = false
+    @Published private(set) var errorMessage: String?
 
-    @ObservationIgnored
     private var planTask: Task<Void, Never>?
     /// 每发起一轮加一，晚到的上一轮结果据此作废。
-    @ObservationIgnored
     private var runID = 0
     /// 下一次从第几个方位试起。
-    @ObservationIgnored
     private var variant = 0
     /// 取「我的位置」的办法。起点没定下来之前，每次重新规划都要靠它。
-    @ObservationIgnored
     private var locateStart: (@MainActor () async -> LocationTarget?)?
 
     /// 规划好了、也不在重新规划，可以开始跑。
@@ -93,7 +87,7 @@ final class LoopRunPlanner {
         candidate = nil
         errorMessage = nil
         variant = 0
-        launchPlan(delay: .zero)
+        launchPlan(delay: 0)
     }
 
     /// 用户点了「开始跑步」：面板收起，路线交给模拟器；预览用的路线留着，地图上的箭头还要用。
@@ -129,7 +123,7 @@ final class LoopRunPlanner {
         start = target
         candidate = nil
         variant = 0
-        launchPlan(delay: .milliseconds(300))
+        launchPlan(delay: 300_000_000)
     }
 
     /// 地图上选中的那个点换了名字（先是坐标、反查完才换成地名）：只更新显示，不重新规划。
@@ -142,7 +136,7 @@ final class LoopRunPlanner {
     func reroll() {
         guard canReroll else { return }
         if start != nil { variant += 1 }
-        launchPlan(delay: .zero)
+        launchPlan(delay: 0)
     }
 
     // MARK: - 交给模拟器
@@ -169,7 +163,7 @@ final class LoopRunPlanner {
         isLocatingStart = false
     }
 
-    private func launchPlan(delay: Duration) {
+    private func launchPlan(delay: UInt64) {
         planTask?.cancel()
         runID += 1
         let run = runID
@@ -180,7 +174,7 @@ final class LoopRunPlanner {
 
         planTask = Task { @MainActor [weak self] in
             if delay > .zero {
-                try? await Task.sleep(for: delay)
+                try? await Task.sleep(nanoseconds: delay)
             }
             guard let self, run == self.runID, !Task.isCancelled else { return }
             await self.plan(run: run)

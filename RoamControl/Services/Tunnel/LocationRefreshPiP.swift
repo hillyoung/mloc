@@ -145,10 +145,9 @@ final class LocationRefreshPiP: NSObject {
 
     private func enqueueFrame() {
         guard let displayLayer = hostView?.displayLayer else { return }
-        let renderer = displayLayer.sampleBufferRenderer
-        renderer.flush()
+        displayLayer.flush()
         guard let buffer = renderSampleBuffer() else { return }
-        renderer.enqueue(buffer)
+        displayLayer.enqueue(buffer)
     }
 
     private func renderSampleBuffer() -> CMSampleBuffer? {

@@ -1,7 +1,7 @@
 import SwiftUI
 
 struct OnboardingView: View {
-    @Environment(AppModel.self) private var appModel
+    @EnvironmentObject private var appModel: AppModel
     @Environment(\.dismiss) private var dismiss
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var selectedPage = 0
@@ -101,7 +101,7 @@ struct OnboardingView: View {
 }
 
 private struct OnboardingPageView: View {
-    @Environment(AppModel.self) private var appModel
+    @EnvironmentObject private var appModel: AppModel
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     let page: OnboardingPage
 
@@ -236,5 +236,5 @@ private struct OnboardingPage {
 
 #Preview {
     OnboardingView()
-        .environment(AppModel())
+        .environmentObject(AppModel())
 }

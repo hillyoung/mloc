@@ -4,7 +4,7 @@ import SwiftUI
 struct RoamControlApp: App {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.scenePhase) private var scenePhase
-    @State private var appModel = AppModel.shared
+    @StateObject private var appModel = AppModel.shared
 
     init() {
         // 后台持续任务的启动处理必须在启动完成前注册。
@@ -22,7 +22,7 @@ struct RoamControlApp: App {
                         .transition(.opacity)
                 }
             }
-                .environment(appModel)
+                .environmentObject(appModel)
                 // 全局金色强调（按钮等）。AccentColor 资产留空＝系统默认，
                 // 让 Map 里「我的位置」蓝点保持原生蓝（见 HomeView 的 .tint(.blue)）。
                 .tint(WlocPalette.accent)
@@ -34,7 +34,7 @@ struct RoamControlApp: App {
                 .onOpenURL { url in
                     appModel.handleOpenURL(url)
                 }
-                .onChange(of: scenePhase) { _, phase in
+                .onChange(of: scenePhase) { phase in
                     guard phase == .active else { return }
                     appModel.appBecameActive()
                 }

@@ -114,29 +114,29 @@ struct SideDock: View {
         .allowsHitTesting(!isHidden)
         .accessibilityHidden(isHidden)
         .animation(.easeInOut(duration: 0.2), value: isHidden)
-        .onChange(of: isHidden) { _, hidden in
+        .onChange(of: isHidden) { hidden in
             guard hidden else { return }
             dragProgress = nil
             if isOpen { setOpen(false) }
         }
-        .onChange(of: isOpen) { _, open in
+        .onChange(of: isOpen) { open in
             if !open { endScrub() }
         }
-        .onChange(of: isGestureActive) { _, active in
+        .onChange(of: isGestureActive) { active in
             guard !active else { return }
             isScrolling = nil
             // 正常结束时 onEnded 已经把 dragProgress 清了；还在，说明手势被打断，弹回原位。
             if dragProgress != nil { setOpen(isOpen) }
         }
-        .onChange(of: isHolding) { _, holding in
+        .onChange(of: isHolding) { holding in
             if !holding { endScrub() }
         }
-        .sensoryFeedback(trigger: isOpen) { _, opened in
-            opened ? .impact(flexibility: .soft, intensity: 0.9) : .impact(flexibility: .rigid, intensity: 0.5)
+        .wlocSensoryFeedback(trigger: isOpen) { _, opened in
+            opened ? .softImpact : .rigidImpact
         }
-        .sensoryFeedback(.selection, trigger: thresholdTicks)
-        .sensoryFeedback(.impact(flexibility: .soft, intensity: 0.9), trigger: scrubArmTicks)
-        .sensoryFeedback(.selection, trigger: focusTicks)
+        .wlocSensoryFeedback(.selection, trigger: thresholdTicks)
+        .wlocSensoryFeedback(.softImpact, trigger: scrubArmTicks)
+        .wlocSensoryFeedback(.selection, trigger: focusTicks)
         .task { await playIntroPeek() }
         .task(id: FadeKey(
             configuration: currentConfiguration,
@@ -232,7 +232,7 @@ struct SideDock: View {
             // 玻璃在浅色地图上几乎透明，胶囊的轮廓认不出：底下垫一层很淡的色，边上补一圈光
             Color.clear
                 .background { shape.fill(Color.primary.opacity(0.05)) }
-                .glassEffect(.regular, in: shape)
+                .wlocGlass(in: shape)
                 .overlay { rim(shape: shape, side: configuration.side) }
         case .frosted:
             shape
@@ -304,7 +304,7 @@ struct SideDock: View {
             Color.clear.frame(height: layout.bottomPadding)
         }
         .frame(width: layout.trayWidth, height: layout.trayHeight)
-        .coordinateSpace(.named(Self.traySpace))
+        .coordinateSpace(name: Self.traySpace)
     }
 
     /// 图标区。放得下就是一列普通的图标，每个图标上都能长按再滑动选择；
@@ -322,7 +322,6 @@ struct SideDock: View {
                 column
             }
             .frame(height: layout.entriesViewportHeight)
-            .scrollBounceBehavior(.always, axes: .vertical)
             .mask { scrollFade }
         } else {
             column
@@ -632,7 +631,7 @@ struct SideDock: View {
         case .glass:
             Color.clear
                 .frame(width: width, height: height)
-                .glassEffect(.regular, in: shape)
+                .wlocGlass(in: shape)
                 .overlay { shape.strokeBorder(edge, lineWidth: 0.9) }
         case .frosted:
             shape
@@ -650,7 +649,7 @@ struct SideDock: View {
             .foregroundStyle(.primary)
             .padding(.horizontal, 12)
             .frame(height: 30)
-            .glassEffect(.regular, in: Capsule())
+            .wlocGlass(in: Capsule())
             .shadow(color: .black.opacity(0.15), radius: 6, y: 2)
             .fixedSize()
 
@@ -762,7 +761,7 @@ struct SideDock: View {
         }
         guard configuration.autoFade, !isOpen, dragProgress == nil, !isHidden else { return }
 
-        try? await Task.sleep(for: .seconds(configuration.fadeDelay))
+        try? await Task.sleep(nanoseconds: UInt64(configuration.fadeDelay * 1_000_000_000))
         guard !Task.isCancelled else { return }
         withAnimation(.easeInOut(duration: reduceMotion ? 0.3 : 0.8)) { isFaded = true }
     }
@@ -770,10 +769,10 @@ struct SideDock: View {
     /// 首次出现时探头：把手鼓出一点再缩回，只演一次。
     private func playIntroPeek() async {
         guard showsIntroPeek, !hasPeeked, !reduceMotion else { return }
-        try? await Task.sleep(for: .seconds(1.2))
+        try? await Task.sleep(nanoseconds: 1_200_000_000)
         guard !isOpen, dragProgress == nil, !isHidden else { return }
         withAnimation(.spring(response: 0.34, dampingFraction: 0.55)) { peek = 0.22 }
-        try? await Task.sleep(for: .seconds(0.55))
+        try? await Task.sleep(nanoseconds: 550_000_000)
         withAnimation(.spring(response: 0.5, dampingFraction: 0.75)) { peek = 0 }
         hasPeeked = true
     }

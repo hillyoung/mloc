@@ -3,7 +3,7 @@ import UIKit
 
 /// 只展示 WLOC MITM 与本机隧道状态，不再包含配对/外设诊断。
 struct ConnectionHealthView: View {
-    @Environment(AppModel.self) private var appModel
+    @EnvironmentObject private var appModel: AppModel
     @State private var tunnelController: LocalTunnelController?
 
     var body: some View {
@@ -73,7 +73,7 @@ struct ConnectionHealthView: View {
 
             Section("本机隧道") {
                 if let tunnelController {
-                    LabeledContent("状态") {
+                    CompatLabeledContent("状态") {
                         HStack(spacing: 6) {
                             if tunnelController.status == .connecting || tunnelController.status == .disconnecting {
                                 ProgressView().controlSize(.small)
@@ -108,7 +108,7 @@ struct ConnectionHealthView: View {
             }
 
             Section("诊断信息") {
-                ShareLink(item: diagnosticsText) {
+                CompatShareLink(text: diagnosticsText) {
                     Label("分享诊断信息", systemImage: "square.and.arrow.up")
                 }
                 Button {
@@ -162,7 +162,7 @@ struct ConnectionHealthView: View {
     }
 
     private func statusRow(title: String, value: String, symbol: String, color: Color) -> some View {
-        LabeledContent(title) {
+        CompatLabeledContent(title) {
             HStack(spacing: 6) {
                 Image(systemName: symbol)
                     .foregroundStyle(color)

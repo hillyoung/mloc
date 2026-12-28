@@ -1,6 +1,5 @@
 import CoreLocation
 import MapKit
-import Observation
 
 /// 规划从起点到目的地的路线。
 ///
@@ -11,25 +10,22 @@ import Observation
 /// 对外表现与只请求一条完全相同：`route` 就是那一条，`hasAlternatives` 为假，
 /// 界面上不会出现任何方案选择。
 @MainActor
-@Observable
-final class RoutePlanner {
+final class RoutePlanner: ObservableObject {
     /// 本次规划得到的全部方案，首条为 MapKit 的首选。
-    private(set) var alternatives: [RouteAlternative] = []
+    @Published private(set) var alternatives: [RouteAlternative] = []
     /// 当前选中的方案在 `alternatives` 中的下标。
-    private(set) var selectedIndex = 0
-    private(set) var destination: LocationTarget?
+    @Published private(set) var selectedIndex = 0
+    @Published private(set) var destination: LocationTarget?
     /// 规划用的起点；nil 表示交给 MapKit 取设备当前位置。
-    private(set) var origin: LocationTarget?
-    private(set) var mode: MovementMode = .walking
-    private(set) var isLoading = false
+    @Published private(set) var origin: LocationTarget?
+    @Published private(set) var mode: MovementMode = .walking
+    @Published private(set) var isLoading = false
     /// 正在等「我的位置」定位，按钮据此显示「正在获取你的位置…」。
-    private(set) var isLocatingOrigin = false
-    private(set) var errorMessage: String?
+    @Published private(set) var isLocatingOrigin = false
+    @Published private(set) var errorMessage: String?
 
-    @ObservationIgnored
     private var directions: MKDirections?
     /// 每次开始新规划或清空时加一，用来作废还在等定位的那一次。
-    @ObservationIgnored
     private var locatingRun = 0
 
     /// 当前选中的路线。
@@ -75,17 +71,11 @@ final class RoutePlanner {
 
         let request = MKDirections.Request()
         if let source {
-            request.source = MKMapItem(
-                location: CLLocation(latitude: source.latitude, longitude: source.longitude),
-                address: nil
-            )
+            request.source = MKMapItem.wloc(coordinate: source.coordinate)
         } else {
             request.source = .forCurrentLocation()
         }
-        request.destination = MKMapItem(
-            location: CLLocation(latitude: target.latitude, longitude: target.longitude),
-            address: nil
-        )
+        request.destination = MKMapItem.wloc(coordinate: target.coordinate)
         request.transportType = requestedMode.transportType
         request.requestsAlternateRoutes = includesAlternatives
 

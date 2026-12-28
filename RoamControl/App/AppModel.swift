@@ -1,9 +1,7 @@
 import Foundation
-import Observation
 
 @MainActor
-@Observable
-final class AppModel {
+final class AppModel: ObservableObject {
     private static let onboardingKey = "hasCompletedOnboarding"
     private static let favouritesKey = "favouriteLocations"
     private static let historyKey = "locationHistory"
@@ -19,29 +17,29 @@ final class AppModel {
     private let preferences: UserDefaults
 
     private(set) var hasCompletedOnboarding: Bool
-    private(set) var connectionState: ConnectionState = .notConfigured
-    private(set) var selectedTarget: LocationTarget?
-    private(set) var favouriteLocations: [LocationTarget]
-    private(set) var locationHistory: [LocationTarget]
-    private(set) var dismissedResumeLocationID: String?
-    private(set) var appearance: AppAppearance
-    private(set) var mapDisplayStyle: MapDisplayStyle
-    private(set) var sharesAnonymousUsageStatistics: Bool
-    private(set) var locationJitterRadius: Double
-    private(set) var keepsAliveInBackground: Bool
-    private(set) var shouldPresentReleaseNotes = false
-    private(set) var interruptedSession: SessionRecoveryRecord?
-    private(set) var isRestoringInterruptedSession = false
-    private(set) var interruptedSessionError: String?
+    @Published private(set) var connectionState: ConnectionState = .notConfigured
+    @Published private(set) var selectedTarget: LocationTarget?
+    @Published private(set) var favouriteLocations: [LocationTarget]
+    @Published private(set) var locationHistory: [LocationTarget]
+    @Published private(set) var dismissedResumeLocationID: String?
+    @Published private(set) var appearance: AppAppearance
+    @Published private(set) var mapDisplayStyle: MapDisplayStyle
+    @Published private(set) var sharesAnonymousUsageStatistics: Bool
+    @Published private(set) var locationJitterRadius: Double
+    @Published private(set) var keepsAliveInBackground: Bool
+    @Published private(set) var shouldPresentReleaseNotes = false
+    @Published private(set) var interruptedSession: SessionRecoveryRecord?
+    @Published private(set) var isRestoringInterruptedSession = false
+    @Published private(set) var interruptedSessionError: String?
     /// 从「文件」等 App 分享过来的 GPX 文件地址。首页取走导入后清空。
-    var pendingGPXURL: URL?
+    @Published var pendingGPXURL: URL?
     /// 快捷指令请求的跑步环线：起点（nil 表示当前位置）与目标公里数。首页取走后清空。
-    var pendingLoopRunRequest: LoopRunRequest?
+    @Published var pendingLoopRunRequest: LoopRunRequest?
 
-    private var activeSessionRecovery: SessionRecoveryRecord?
-    private var lastRecoverySaveDate: Date?
-    private var restorationReachedActiveSession = false
-    private var pendingSessionAnalyticsEvent: UsageAnalyticsEvent?
+    @Published private var activeSessionRecovery: SessionRecoveryRecord?
+    @Published private var lastRecoverySaveDate: Date?
+    @Published private var restorationReachedActiveSession = false
+    @Published private var pendingSessionAnalyticsEvent: UsageAnalyticsEvent?
 
     let deviceSession: LocalDeviceSessionCoordinator
     private let usageAnalytics: UsageAnalyticsService
@@ -734,7 +732,7 @@ final class AppModel {
             if isRestoringInterruptedSession {
                 restorationReachedActiveSession = true
                 Task { @MainActor [weak self] in
-                    try? await Task.sleep(for: .milliseconds(400))
+                    try? await Task.sleep(nanoseconds: 400_000_000)
                     guard let self, self.isRestoringInterruptedSession else { return }
                     self.deviceSession.stop()
                 }

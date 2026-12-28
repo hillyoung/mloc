@@ -172,7 +172,7 @@ struct GlobeHUD: View {
                             .font(.body.weight(.semibold))
                             .foregroundStyle(.primary)
                             .frame(width: 44, height: 44)
-                            .glassEffect(.regular, in: Circle())
+                            .wlocGlass(in: Circle())
                             .shadow(color: .black.opacity(0.12), radius: 10, y: 4)
                     }
                     .buttonStyle(.plain)
@@ -186,7 +186,7 @@ struct GlobeHUD: View {
                     .font(.headline)
                     .padding(.horizontal, 14)
                     .padding(.vertical, 8)
-                    .glassEffect(.regular, in: Capsule())
+                    .wlocGlass(in: Capsule())
             }
 
             Spacer()
@@ -198,11 +198,11 @@ struct GlobeHUD: View {
                     .multilineTextAlignment(.center)
                     .padding(.horizontal, 14)
                     .padding(.vertical, 10)
-                    .glassEffect(.regular, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+                    .wlocGlass(in: RoundedRectangle(cornerRadius: 16, style: .continuous))
             }
         }
         .padding(.horizontal, 16)
-        .safeAreaPadding(.top)
+        .padding(.top)
         .padding(.top, 8)
         .padding(.bottom, 24)
     }

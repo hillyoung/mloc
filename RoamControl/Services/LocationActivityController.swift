@@ -33,15 +33,67 @@ struct LiveActivityInput {
 ///
 /// 外观全部由 `CardStyleSettings` 决定，这里算好塞进状态；扩展只渲染，不读设置。
 @MainActor
+private protocol LiveActivityControlling: AnyObject {
+    func start(_ input: LiveActivityInput)
+    func refresh(_ input: LiveActivityInput)
+    func stop()
+    func showRefreshGuide(step: Int, headline: String, subtitle: String, countdown: Int?)
+    func finishRefreshGuide(succeeded: Bool, message: String, headline: String?, restore: LiveActivityInput?)
+}
+
+/// iOS 15 也能编译的外壳；实时活动实现从 iOS 16.2 起才启用。
+@MainActor
 final class LocationActivityController {
     static let shared = LocationActivityController()
 
+    private var impl: LiveActivityControlling?
+
+    private init() {
+        if #available(iOS 16.2, *) {
+            impl = ActivityKitController()
+        }
+    }
+
+    func start(_ input: LiveActivityInput) {
+        impl?.start(input)
+    }
+
+    func refresh(_ input: LiveActivityInput) {
+        impl?.refresh(input)
+    }
+
+    func stop() {
+        impl?.stop()
+    }
+
+    func showRefreshGuide(step: Int, headline: String, subtitle: String, countdown: Int? = nil) {
+        impl?.showRefreshGuide(step: step, headline: headline, subtitle: subtitle, countdown: countdown)
+    }
+
+    func finishRefreshGuide(
+        succeeded: Bool,
+        message: String,
+        headline: String? = nil,
+        restore: LiveActivityInput? = nil
+    ) {
+        impl?.finishRefreshGuide(
+            succeeded: succeeded,
+            message: message,
+            headline: headline,
+            restore: restore
+        )
+    }
+}
+
+@available(iOS 16.2, *)
+@MainActor
+private final class ActivityKitController: LiveActivityControlling {
     private var activity: Activity<LocationActivityAttributes>?
     private var startedAt = Date.now
     /// 每次开始新的引导/普通卡片都会加一，避免旧的「3 秒后收卡」任务误收新活动。
     private var lifecycleToken = 0
 
-    private init() {}
+    init() {}
 
     private var systemAllows: Bool {
         ActivityAuthorizationInfo().areActivitiesEnabled

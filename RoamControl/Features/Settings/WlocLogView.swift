@@ -7,11 +7,19 @@ struct WlocLogView: View {
     var body: some View {
         Group {
             if logText.isEmpty {
-                ContentUnavailableView(
-                    "暂无日志",
-                    systemImage: "doc.text",
-                    description: Text("开始模拟位置并打开地图触发定位后，这里会出现代理日志。")
-                )
+                VStack(spacing: 8) {
+                    Image(systemName: "doc.text")
+                        .font(.largeTitle)
+                        .foregroundStyle(.secondary)
+                    Text("暂无日志")
+                        .font(.headline)
+                    Text("开始模拟位置并打开地图触发定位后，这里会出现代理日志。")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                        .multilineTextAlignment(.center)
+                }
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .padding()
             } else {
                 ScrollView {
                     Text(logText)
@@ -32,7 +40,7 @@ struct WlocLogView: View {
                 } label: {
                     Image(systemName: "arrow.clockwise")
                 }
-                ShareLink(item: logText) {
+                CompatShareLink(text: logText) {
                     Image(systemName: "square.and.arrow.up")
                 }
                 Button(role: .destructive) {

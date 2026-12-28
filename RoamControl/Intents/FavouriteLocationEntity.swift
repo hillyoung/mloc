@@ -2,6 +2,7 @@ import AppIntents
 import Foundation
 
 /// 把收藏地点暴露给「快捷指令」，作为位置模拟指令的可选参数。
+@available(iOS 16.0, *)
 struct FavouriteLocationEntity: AppEntity {
     static var typeDisplayRepresentation: TypeDisplayRepresentation {
         TypeDisplayRepresentation(name: "收藏地点")
@@ -40,6 +41,7 @@ struct FavouriteLocationEntity: AppEntity {
     }
 }
 
+@available(iOS 16.0, *)
 struct FavouriteLocationQuery: EntityQuery {
     func entities(for identifiers: [String]) async throws -> [FavouriteLocationEntity] {
         // 收藏数据由主线程隔离的 AppModel 持有，这里显式跳到主线程读取。

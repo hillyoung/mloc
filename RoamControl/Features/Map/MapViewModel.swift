@@ -1,43 +1,31 @@
 import MapKit
-import Observation
 import SwiftUI
 
 @MainActor
-@Observable
-final class MapViewModel: NSObject, MKLocalSearchCompleterDelegate {
-    var searchQuery = ""
-    var searchSuggestions: [MapSearchSuggestion] = []
+final class MapViewModel: NSObject, ObservableObject, MKLocalSearchCompleterDelegate {
+    @Published var searchQuery = ""
+    @Published var searchSuggestions: [MapSearchSuggestion] = []
     /// 「全球」搜索模式：开启后点搜索走中转 Worker（Nominatim），搜境外地点。
-    var isGlobalSearch = false
+    @Published var isGlobalSearch = false
     /// 等待系统翻译的中文词；HomeView 的 translationTask 监听它执行翻译。
-    private(set) var pendingTranslationText: String?
-    var selectedLocation: LocationTarget?
-    var isSearching = false
-    var isFindingRealLocation = false
+    @Published private(set) var pendingTranslationText: String?
+    @Published var selectedLocation: LocationTarget?
+    @Published var isSearching = false
+    @Published var isFindingRealLocation = false
     /// 最近一次定到的真实位置，已换成地图坐标；开始模拟时清空，免得把模拟位置当成真实位置。
-    private(set) var realLocationCoordinate: CLLocationCoordinate2D?
-    var errorMessage: String?
-    var cameraPosition: MapCameraPosition
+    @Published private(set) var realLocationCoordinate: CLLocationCoordinate2D?
+    @Published var errorMessage: String?
+    @Published var cameraPosition: MapCameraPosition
 
-    @ObservationIgnored
     private let searchCompleter = MKLocalSearchCompleter()
-    @ObservationIgnored
     private let locationManager = CLLocationManager()
-    @ObservationIgnored
     private var recenterOnNextRealLocation = false
-    @ObservationIgnored
     private var locationRequestStartedAt: Date?
-    @ObservationIgnored
     private var locationTimeout: Task<Void, Never>?
-    @ObservationIgnored
     private var shouldReportLocationErrors = false
-    @ObservationIgnored
     private var lastRealLocation: CLLocation?
-    @ObservationIgnored
     private var isRealLocationCacheTrusted = true
-    @ObservationIgnored
     private var requiresFreshRealLocation = false
-    @ObservationIgnored
     private var translationContinuation: CheckedContinuation<String?, Never>?
 
     override init() {
@@ -265,7 +253,7 @@ final class MapViewModel: NSObject, MKLocalSearchCompleterDelegate {
 
     func showRealLocationAfterSession() {
         Task { @MainActor [weak self] in
-            try? await Task.sleep(for: .milliseconds(900))
+            try? await Task.sleep(nanoseconds: 900_000_000)
             // 会话结束后的自动回中不报错：找不到就算了，只有用户点定位按钮时才提示。
             self?.requestCurrentLocation(
                 recenter: true,
@@ -332,7 +320,7 @@ final class MapViewModel: NSObject, MKLocalSearchCompleterDelegate {
             // 被取消就别等了。已取消的任务里 sleep 会立刻抛错，用 try? 吞掉的话循环不再有
             // 任何停顿，主线程会空转到拿到定位或超时为止。
             do {
-                try await Task.sleep(for: .milliseconds(250))
+                try await Task.sleep(nanoseconds: 250_000_000)
             } catch {
                 return nil
             }
@@ -350,7 +338,7 @@ final class MapViewModel: NSObject, MKLocalSearchCompleterDelegate {
             pendingTranslationText = text
             // 兜底：语言包没装、用户拒绝下载等导致迟迟不回时，超时用原文继续。
             Task { @MainActor [weak self] in
-                try? await Task.sleep(for: .seconds(12))
+                try? await Task.sleep(nanoseconds: 12_000_000_000)
                 guard let self, self.translationContinuation != nil else { return }
                 self.finishTranslation(nil)
             }
@@ -427,10 +415,15 @@ final class MapViewModel: NSObject, MKLocalSearchCompleterDelegate {
                 return
             }
 
-            let coordinate = item.location.coordinate
+            let coordinate: CLLocationCoordinate2D
+            if #available(iOS 26.0, *) {
+                coordinate = item.location.coordinate
+            } else {
+                coordinate = item.placemark.coordinate
+            }
             let target = LocationTarget(
                 name: item.name ?? searchQuery,
-                subtitle: placeDescription(for: item),
+                subtitle: placeDescriptionCompat(for: item),
                 latitude: coordinate.latitude,
                 longitude: coordinate.longitude
             )
@@ -507,6 +500,14 @@ final class MapViewModel: NSObject, MKLocalSearchCompleterDelegate {
     /// 系统反查（MapKit）。有 POI 名就用名字，副标题用地址或城市；没有名字时用门牌或街道地址当名字、
     /// 城市当副标题。地址和城市都没有才返回 nil。
     private func systemPlace(at coordinate: CLLocationCoordinate2D) async -> (name: String, subtitle: String?)? {
+        if #available(iOS 26.0, *) {
+            return await systemPlaceModern(at: coordinate)
+        }
+        return await systemPlaceLegacy(at: coordinate)
+    }
+
+    @available(iOS 26.0, *)
+    private func systemPlaceModern(at coordinate: CLLocationCoordinate2D) async -> (name: String, subtitle: String?)? {
         guard let request = MKReverseGeocodingRequest(
             location: CLLocation(latitude: coordinate.latitude, longitude: coordinate.longitude)
         ) else { return nil }
@@ -523,6 +524,27 @@ final class MapViewModel: NSObject, MKLocalSearchCompleterDelegate {
             return (address, subtitle)
         }
         if !city.isEmpty {
+            return (city, nil)
+        }
+        return nil
+    }
+
+    private func systemPlaceLegacy(at coordinate: CLLocationCoordinate2D) async -> (name: String, subtitle: String?)? {
+        let placemarks = try? await CLGeocoder().reverseGeocodeLocation(
+            CLLocation(latitude: coordinate.latitude, longitude: coordinate.longitude)
+        )
+        guard let place = placemarks?.first else { return nil }
+        let city = place.locality ?? place.administrativeArea
+        let address = [place.thoroughfare, place.subThoroughfare]
+            .compactMap { $0 }
+            .joined()
+        if let name = place.name, !name.isEmpty {
+            return (name, city)
+        }
+        if !address.isEmpty {
+            return (address, city)
+        }
+        if let city, !city.isEmpty {
             return (city, nil)
         }
         return nil
@@ -591,6 +613,14 @@ final class MapViewModel: NSObject, MKLocalSearchCompleterDelegate {
         }
     }
 
+    private func placeDescriptionCompat(for item: MKMapItem) -> String {
+        if #available(iOS 26.0, *) {
+            return placeDescription(for: item)
+        }
+        return item.placemark.name ?? item.placemark.title ?? "地图搜索结果"
+    }
+
+    @available(iOS 26.0, *)
     private func placeDescription(for item: MKMapItem) -> String {
         if let shortAddress = item.address?.shortAddress, !shortAddress.isEmpty {
             return shortAddress
@@ -622,7 +652,7 @@ final class MapViewModel: NSObject, MKLocalSearchCompleterDelegate {
             locationTimeout = Task { @MainActor [weak self] in
                 do {
                     // 模拟刚结束或刚切回前台时，真实 GPS 重新定位可能要十几秒，给足时间。
-                    try await Task.sleep(for: .seconds(30))
+                    try await Task.sleep(nanoseconds: 30_000_000_000)
                 } catch {
                     return
                 }
