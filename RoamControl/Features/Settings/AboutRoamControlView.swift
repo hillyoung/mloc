@@ -55,7 +55,7 @@ struct AboutRoamControlView: View {
                 stepRow(3, "搜索、选择或放置一个位置，点击开始位置模拟即可。")
                 stepRow(4, "如果系统缓存了旧定位，App 会在后台自动刷新（iOS 26+ 用系统持续任务，否则用画中画续命），无需操作；停止模拟后也会自动切回真实定位。")
 
-                SettingsFootnote("生效范围：iOS/iPadOS 27.3.1、18.7.13、17.7.12 之前的版本。修复后的系统会拒绝畸形证书链。"
+                SettingsFootnote("生效范围：iOS/iPadOS 15 及以上、27.3.1 / 18.7.13 / 17.7.12 之前的版本。修复后的系统会拒绝畸形证书链。"
                     + "本机隧道依赖 Network Extension 权限（packet-tunnel-provider / allow-vpn），需要使用具备该权限的证书签名安装。")
             }
 

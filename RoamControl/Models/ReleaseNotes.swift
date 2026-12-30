@@ -50,7 +50,7 @@ enum ReleaseNotes {
             ReleaseNote.Highlight(
                 symbol: "lock.shield",
                 title: "跟随 CVE 上游限制版本",
-                detail: "仅支持 iOS/iPadOS 27.3.1、18.7.13、17.7.12 之前的系统；修复版本会拒绝畸形证书链。"
+                detail: "支持 iOS/iPadOS 15 及以上、27.3.1 / 18.7.13 / 17.7.12 之前的系统；修复版本会拒绝畸形证书链。"
             ),
             ReleaseNote.Highlight(
                 symbol: "text.book.closed.fill",
